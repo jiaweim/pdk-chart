@@ -29,7 +29,7 @@ public class WaterfallChartDemo1 extends ApplicationFrame {
     }
 
     private static CategoryDataset<String, String> createDataset() {
-        return DatasetUtils.createCategory("Product 1",
+        return DatasetUtils.createCategoryDataset("Product 1",
                 new String[]{"Labour", "Administration", "Marketing", "Distribution", "Total Expense"},
                 new double[]{15.76, 8.66, 4.71, 3.51, 32.64});
     }

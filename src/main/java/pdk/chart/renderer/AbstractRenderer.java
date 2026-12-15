@@ -32,6 +32,8 @@ import java.io.Serializable;
 import java.util.*;
 import java.util.List;
 
+import static java.util.Objects.requireNonNull;
+
 /**
  * Base class providing common services for renderers.  Most methods that update
  * attributes of the renderer will fire a {@link RendererChangeEvent}, which
@@ -454,7 +456,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @see #endElementGroup(java.awt.Graphics2D)
      */
     protected void beginElementGroup(Graphics2D g2, ItemKey key) {
-        Objects.requireNonNull(key, "key");
+        requireNonNull(key, "key");
         Map<String, String> m = new HashMap<>(1);
         m.put("ref", key.toJSONString());
         g2.setRenderingHint(ChartHints.KEY_BEGIN_ELEMENT, m);
@@ -961,7 +963,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @see #getDefaultFillPaint()
      */
     public void setDefaultFillPaint(Paint paint, boolean notify) {
-        Objects.requireNonNull(paint, "paint");
+        requireNonNull(paint, "paint");
         this.defaultFillPaint = paint;
         if (notify) {
             fireChangeEvent();
@@ -1101,7 +1103,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @see #getDefaultOutlinePaint()
      */
     public void setDefaultOutlinePaint(Paint paint, boolean notify) {
-        Objects.requireNonNull(paint, "paint");
+        requireNonNull(paint, "paint");
         this.defaultOutlinePaint = paint;
         if (notify) {
             fireChangeEvent();
@@ -1268,7 +1270,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @see #getDefaultStroke()
      */
     public void setDefaultStroke(Stroke stroke, boolean notify) {
-        Objects.requireNonNull(stroke, "stroke");
+        requireNonNull(stroke, "stroke");
         this.defaultStroke = stroke;
         if (notify) {
             fireChangeEvent();
@@ -1404,7 +1406,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @see #getDefaultOutlineStroke()
      */
     public void setDefaultOutlineStroke(Stroke stroke, boolean notify) {
-        Objects.requireNonNull(stroke, "stroke");
+        requireNonNull(stroke, "stroke");
         this.defaultOutlineStroke = stroke;
         if (notify) {
             fireChangeEvent();
@@ -1555,7 +1557,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @see #getDefaultShape()
      */
     public void setDefaultShape(Shape shape, boolean notify) {
-        Objects.requireNonNull(shape, "shape");
+        requireNonNull(shape, "shape");
         this.defaultShape = shape;
         if (notify) {
             fireChangeEvent();
@@ -1789,7 +1791,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @see #getDefaultItemLabelFont()
      */
     public void setDefaultItemLabelFont(@NonNull Font font) {
-        Objects.requireNonNull(font, "font");
+        requireNonNull(font, "font");
         setDefaultItemLabelFont(font, true);
     }
 
@@ -1943,7 +1945,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @see #getDefaultItemLabelPaint()
      */
     public void setDefaultItemLabelPaint(Paint paint, boolean notify) {
-        Objects.requireNonNull(paint, "paint");
+        requireNonNull(paint, "paint");
         this.defaultItemLabelPaint = paint;
         if (notify) {
             fireChangeEvent();
@@ -2057,7 +2059,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      */
     public void setDefaultPositiveItemLabelPosition(ItemLabelPosition position,
             boolean notify) {
-        Objects.requireNonNull(position, "position");
+        requireNonNull(position, "position");
         this.defaultPositiveItemLabelPosition = position;
         if (notify) {
             fireChangeEvent();
@@ -2160,7 +2162,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      */
     public void setDefaultNegativeItemLabelPosition(ItemLabelPosition position,
             boolean notify) {
-        Objects.requireNonNull(position, "position");
+        requireNonNull(position, "position");
         this.defaultNegativeItemLabelPosition = position;
         if (notify) {
             fireChangeEvent();
@@ -2182,7 +2184,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @param itemLabelInsets the insets
      */
     public void setItemLabelInsets(@NonNull RectangleInsets itemLabelInsets) {
-        Objects.requireNonNull(itemLabelInsets, "itemLabelInsets");
+        requireNonNull(itemLabelInsets, "itemLabelInsets");
         this.itemLabelInsets = itemLabelInsets;
         fireChangeEvent();
     }
@@ -2472,7 +2474,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @param font the font ({@code null} permitted).
      */
     public void setDefaultLegendTextFont(Font font) {
-        Objects.requireNonNull(font, "font");
+        requireNonNull(font, "font");
         this.defaultLegendTextFont = font;
         fireChangeEvent();
     }
@@ -2592,7 +2594,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      */
     protected Point2D calculateLabelAnchorPoint(ItemLabelAnchor anchor,
             double x, double y, PlotOrientation orientation) {
-        Objects.requireNonNull(anchor, "anchor");
+        requireNonNull(anchor, "anchor");
         Point2D result = null;
         if (anchor == ItemLabelAnchor.CENTER) {
             result = new Point2D.Double(x, y);
@@ -2683,7 +2685,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @see #removeChangeListener(RendererChangeListener)
      */
     public void addChangeListener(RendererChangeListener listener) {
-        Objects.requireNonNull(listener, "listener");
+        requireNonNull(listener, "listener");
         this.listenerList.add(RendererChangeListener.class, listener);
     }
 
@@ -2695,7 +2697,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
      * @see #addChangeListener(RendererChangeListener)
      */
     public void removeChangeListener(RendererChangeListener listener) {
-        Objects.requireNonNull(listener, "listener");
+        requireNonNull(listener, "listener");
         this.listenerList.remove(RendererChangeListener.class, listener);
     }
 

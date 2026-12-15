@@ -34,7 +34,7 @@ public class BarChartDemo11 extends ApplicationFrame {
     }
 
     private static CategoryDataset<String, String> createDataset() {
-        return DatasetUtils.createCategory("S1", new String[]{
+        return DatasetUtils.createCategoryDataset("S1", new String[]{
                         "GNU General Public License (GPL) 2.0",
                         "Apache License 2.0",
                         "GNU General Public License (GPL) 3.0",

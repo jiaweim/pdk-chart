@@ -39,7 +39,7 @@ public class BarChartDemo9 extends ApplicationFrame {
     }
 
     private static CategoryDataset<String, String> createDataset() {
-        return DatasetUtils.createCategory("Network Traffic",
+        return DatasetUtils.createCategoryDataset("Network Traffic",
                 new String[]{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"},
                 new double[]{410.0, 680.0, 530.0, 570.0, 330.0}
         );

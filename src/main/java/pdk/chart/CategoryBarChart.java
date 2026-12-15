@@ -202,7 +202,7 @@ public class CategoryBarChart extends CategoryChart {
      * @param orientation the plot orientation ({@code null} not permitted)
      */
     public CategoryBarChart(String[] categories, double[] values, PlotOrientation orientation) {
-        this(DatasetUtils.createCategory("", categories, values), orientation);
+        this(DatasetUtils.createCategoryDataset("", categories, values), orientation);
     }
 
     /**
@@ -214,7 +214,7 @@ public class CategoryBarChart extends CategoryChart {
      *                   as {@code categories})
      */
     public CategoryBarChart(String[] categories, double[] values) {
-        this(DatasetUtils.createCategory("", categories, values), null, null, null,
+        this(DatasetUtils.createCategoryDataset("", categories, values), null, null, null,
                 PlotOrientation.VERTICAL, false, false);
     }
 

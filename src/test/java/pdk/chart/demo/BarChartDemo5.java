@@ -30,7 +30,7 @@ public class BarChartDemo5 extends ApplicationFrame {
     }
 
     private static CategoryDataset<String, String> createDataset() {
-        return DatasetUtils.createCategory("Prison Population Rates",
+        return DatasetUtils.createCategoryDataset("Prison Population Rates",
                 new String[]{
                         "Norway", "Switzerland", "France", "Syria", "Germany",
                         "China", "Australia", "Egypt", "England & Wales", "New Zealand",

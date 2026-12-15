@@ -582,15 +582,15 @@ public final class DatasetUtils {
      * <p>
      * Column keys are taken from the supplied arrays.
      *
-     * @param rowKey     the row key.
-     * @param columnKeys the column keys.
+     * @param rowKey     the row key (series name).
+     * @param columnKeys the column keys (categories).
      * @param data       the data.
      * @param <R>        the type for the row key.
      * @param <C>        the type for the column keys.
      * @return The dataset.
      */
     public static <R extends Comparable<R>, C extends Comparable<C>>
-    DefaultCategoryDataset<R, C> createCategory(@NonNull R rowKey, @NonNull C[] columnKeys,
+    DefaultCategoryDataset<R, C> createCategoryDataset(@NonNull R rowKey, @NonNull C[] columnKeys,
             double[] data) {
         requireNonNull(rowKey, "rowKeys must not be null");
         requireNonNull(columnKeys, "columnKeys must not be null");
@@ -608,6 +608,22 @@ public final class DatasetUtils {
         DefaultCategoryDataset<R, C> result = new DefaultCategoryDataset<>();
         result.addSeries(rowKey, columnKeys, data);
         return result;
+    }
+
+    /**
+     * Creates a {@link CategoryDataset} with one series.
+     * <p>
+     * Column keys are taken from the supplied arrays.
+     *
+     * @param columnKeys the column keys (categories).
+     * @param data       the data.
+     * @param <C>        the type for the column keys.
+     * @return The dataset.
+     */
+    public static <C extends Comparable<C>>
+    DefaultCategoryDataset<String, C> createCategoryDataset(@NonNull C[] columnKeys,
+            double[] data) {
+        return createCategoryDataset("", columnKeys, data);
     }
 
     /**

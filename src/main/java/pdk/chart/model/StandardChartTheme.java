@@ -313,15 +313,12 @@ public class StandardChartTheme implements ChartTheme, Cloneable,
         this.chartBackgroundPaint = Color.WHITE;
         this.drawingSupplier = new DefaultDrawingSupplier();
 
-//        this.plotBackgroundPaint = Color.LIGHT_GRAY;
         this.plotBackgroundPaint = Color.WHITE;
 
         this.plotOutlinePaint = Color.BLACK;
         this.labelLinkPaint = Color.BLACK;
         this.labelLinkStyle = PieLabelLinkStyle.CUBIC_CURVE;
         this.axisOffset = new RectangleInsets(4, 4, 4, 4);
-//        this.domainGridlinePaint = Color.WHITE;
-//        this.rangeGridlinePaint = Color.WHITE;
 
         this.domainGridlinePaint = Color.LIGHT_GRAY;
         this.rangeGridlinePaint = Color.LIGHT_GRAY;

@@ -34,7 +34,7 @@ public class CategoryMarkerDemo1 extends ApplicationFrame {
     }
 
     private static CategoryDataset<String, String> createDataset() {
-        return DatasetUtils.createCategory("Series 1",
+        return DatasetUtils.createCategoryDataset("Series 1",
                 new String[]{"Category 1", "Category 2", "Category 3", "Category 4", "Category 5"},
                 new double[]{21.0, 50.0, 152.0, 184.0, 299.0});
     }

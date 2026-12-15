@@ -35,7 +35,7 @@ public class SurveyResultsDemo3 extends ApplicationFrame {
     }
 
     private static CategoryDataset<String, String> createDataset() {
-        return DatasetUtils.createCategory("Results",
+        return DatasetUtils.createCategoryDataset("Results",
                 new String[]{"Sm.", "Med.", "Lg.", "All"},
                 new double[]{2.61, 2.7, 2.9, 2.74});
     }

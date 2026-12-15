@@ -15,10 +15,6 @@ import java.util.Objects;
 /**
  * A line chart with a {@link CategoryAxis} as the domain axis.
  * <p>
- * The default renderer is a {@link LineAndShapeRenderer} with lines visible
- * and shapes hidden.  Lines, shapes, strokes, tool‑tips and URLs can be
- * configured through the provided setter methods.
- * <p>
  * For a value‑axis‑based line chart, see {@link LineChart}.
  *
  * @author Jiawei Mao
@@ -85,6 +81,10 @@ public class CategoryLineChart extends CategoryChart {
         plot_.setOrientation(orientation);
         plot_.setDataset(dataset);
         JChart.applyCurrentTheme(this);
+
+        // set default line width to 2.0f
+        renderer1_.setAutoPopulateSeriesStroke(false);
+        renderer1_.setDefaultStroke(new BasicStroke(2.0f));
     }
 
     /**
@@ -161,7 +161,7 @@ public class CategoryLineChart extends CategoryChart {
      *                   and same length as {@code categories})
      */
     public CategoryLineChart(String[] categories, double[] values) {
-        this(DatasetUtils.createCategory("", categories, values), null, null, null,
+        this(DatasetUtils.createCategoryDataset("", categories, values), null, null, null,
                 PlotOrientation.VERTICAL, false, true);
     }
 

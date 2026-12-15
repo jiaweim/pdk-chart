@@ -55,7 +55,7 @@ public class DualAxisDemo1 extends ApplicationFrame {
     }
 
     private static CategoryDataset<String, String> createDataset2() {
-        return DatasetUtils.createCategory("S4",
+        return DatasetUtils.createCategoryDataset("S4",
                 new String[]{"Category 1",
                         "Category 2",
                         "Category 3",

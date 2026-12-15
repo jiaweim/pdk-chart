@@ -148,7 +148,7 @@ public class CategoryAreaChart extends CategoryChart {
      *                   and must have the same length as {@code categories})
      */
     public CategoryAreaChart(String[] categories, double[] values) {
-        this(DatasetUtils.createCategory("", categories, values),
+        this(DatasetUtils.createCategoryDataset("", categories, values),
                 null, null, null, PlotOrientation.VERTICAL, false, true);
     }
 

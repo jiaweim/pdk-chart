@@ -21,7 +21,7 @@ import java.util.Random;
 public class BarChartDemo12 {
 
     private static Chart createChart() {
-        final DefaultCategoryDataset<String, String> dataset = DatasetUtils.createCategory(
+        final DefaultCategoryDataset<String, String> dataset = DatasetUtils.createCategoryDataset(
                 "Category",
                 new String[]{"Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6", "Item 7"},
                 new double[]{0, 0, 0, 0, 0, 0, 0}

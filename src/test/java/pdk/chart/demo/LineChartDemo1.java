@@ -37,7 +37,7 @@ public class LineChartDemo1 extends ApplicationFrame {
     }
 
     private static CategoryDataset<String, String> createDataset() {
-        return DatasetUtils.createCategory("Classes",
+        return DatasetUtils.createCategoryDataset("Classes",
                 new String[]{
                         "JDK 1.0", "JDK 1.1", "JDK 1.2", "JDK 1.3", "JDK 1.4",
                         "JDK 1.5", "JDK 1.6", "JDK 1.7", "JDK 8", "JDK 9",

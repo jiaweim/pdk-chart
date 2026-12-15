@@ -1029,5 +1029,4 @@ public class LineAndShapeRenderer extends AbstractCategoryItemRenderer
         setDefaultFillPaint(paint, true);
         return this;
     }
-
 }

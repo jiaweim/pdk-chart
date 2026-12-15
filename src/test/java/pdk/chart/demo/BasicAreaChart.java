@@ -20,7 +20,7 @@ import java.awt.*;
 public class BasicAreaChart {
     static void main() {
 
-        CategoryDataset<String, String> data = DatasetUtils.createCategory("",
+        CategoryDataset<String, String> data = DatasetUtils.createCategoryDataset("",
                 new String[]{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"},
                 new double[]{820, 932, 901, 934, 1290, 1330, 1320}
         );
