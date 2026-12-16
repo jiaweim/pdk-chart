@@ -287,6 +287,18 @@ public class CategoryChart extends Chart {
     }
 
     /**
+     * Sets the padding between the chart border and the chart drawing area,
+     * and sends a {@link ChartChangeEvent} to all registered listeners.
+     *
+     * @param padding the padding ({@code null} not permitted).
+     * @see #getPadding()
+     */
+    public CategoryChart withPadding(RectangleInsets padding) {
+        setPadding(padding);
+        return this;
+    }
+
+    /**
      * Sets the orientation for the plot.
      *
      * @param orientation the orientation ({@code null} not permitted).
@@ -828,6 +840,18 @@ public class CategoryChart extends Chart {
         setPlotBackgroundPaint(paint);
         return this;
     }
+
+    /**
+     * Sets the flag that controls whether the plot's outline is
+     * drawn, and sends a {@link PlotChangeEvent} to all registered listeners.
+     *
+     * @param visible the new flag value.
+     */
+    public CategoryChart withPlotOutlineVisible(boolean visible) {
+        plot_.setOutlineVisible(visible);
+        return this;
+    }
+
 
     /**
      * Sets the insets for the plot.

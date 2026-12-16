@@ -3,6 +3,8 @@ package pdk.chart.data.statistics;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import static java.util.Objects.requireNonNull;
+
 /**
  * A utility class that provides some common statistical functions.
  */
@@ -17,7 +19,7 @@ public abstract class Statistics {
      * @return standard deviation of the sample data.
      */
     public static double standardDeviation(final double[] values) {
-        Objects.requireNonNull(values, "values must not be null");
+        requireNonNull(values, "values must not be null");
         if (values.length < 2) {
             throw new IllegalArgumentException("Number of values must be at least 2.");
         }
@@ -61,7 +63,7 @@ public abstract class Statistics {
      */
     public static double calculateMean(Number[] values,
             boolean includeNullAndNaN) {
-        Objects.requireNonNull(values, "values must not be null");
+        requireNonNull(values, "values must not be null");
         double sum = 0.0;
         double current;
         int counter = 0;
@@ -104,7 +106,7 @@ public abstract class Statistics {
      */
     public static double calculateMean(Collection<? extends Number> values,
             boolean includeNullAndNaN) {
-        Objects.requireNonNull(values, "values must not be null");
+        requireNonNull(values, "values must not be null");
         int count = 0;
         double total = 0.0;
         for (Number number : values) {
@@ -244,7 +246,7 @@ public abstract class Statistics {
      * @return The standard deviation of a set of numbers.
      */
     public static double getStdDev(Number[] data) {
-        Objects.requireNonNull(data);
+        requireNonNull(data);
         if (data.length == 0) {
             throw new IllegalArgumentException("Zero length 'data' array.");
         }
@@ -266,8 +268,8 @@ public abstract class Statistics {
      * @return A double array with the intercept in [0] and the slope in [1].
      */
     public static double[] getLinearFit(Number[] xData, Number[] yData) {
-        Objects.requireNonNull(xData);
-        Objects.requireNonNull(yData);
+        requireNonNull(xData);
+        requireNonNull(yData);
         if (xData.length != yData.length) {
             throw new IllegalArgumentException(
                     "Statistics.getLinearFit(): array lengths must be equal.");
@@ -290,8 +292,8 @@ public abstract class Statistics {
      * @return The slope.
      */
     public static double getSlope(Number[] xData, Number[] yData) {
-        Objects.requireNonNull(xData);
-        Objects.requireNonNull(yData);
+        requireNonNull(xData);
+        requireNonNull(yData);
         if (xData.length != yData.length) {
             throw new IllegalArgumentException("Array lengths must be equal.");
         }
@@ -331,8 +333,8 @@ public abstract class Statistics {
      * @return The correlation.
      */
     public static double getCorrelation(Number[] data1, Number[] data2) {
-        Objects.requireNonNull(data1);
-        Objects.requireNonNull(data2);
+        requireNonNull(data1);
+        requireNonNull(data2);
         if (data1.length != data2.length) {
             throw new IllegalArgumentException("'data1' and 'data2' arrays must have same length.");
         }

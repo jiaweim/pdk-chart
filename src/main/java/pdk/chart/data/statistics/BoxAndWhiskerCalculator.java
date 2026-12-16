@@ -12,9 +12,7 @@ import java.util.Objects;
  */
 public abstract class BoxAndWhiskerCalculator {
 
-    private BoxAndWhiskerCalculator() {
-        // no requirement to instantiate
-    }
+    private BoxAndWhiskerCalculator() {}
 
     /**
      * Calculates the statistics required for a {@link BoxAndWhiskerItem}
@@ -42,7 +40,6 @@ public abstract class BoxAndWhiskerCalculator {
      * @param stripNullAndNaNItems a flag that controls the handling of null
      *                             and NaN items.
      * @return A box-and-whisker item.
-     * @since 1.0.3
      */
     public static BoxAndWhiskerItem calculateBoxAndWhiskerStatistics(
             List<? extends Number> values, boolean stripNullAndNaNItems) {

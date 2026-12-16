@@ -1,38 +1,3 @@
-/* ======================================================
- * JFreeChart : a chart library for the Java(tm) platform
- * ======================================================
- *
- * (C) Copyright 2000-present, by David Gilbert and Contributors.
- *
- * Project Info:  https://www.jfree.org/jfreechart/index.html
- *
- * This library is free software; you can redistribute it and/or modify it
- * under the terms of the GNU Lesser General Public License as published by
- * the Free Software Foundation; either version 2.1 of the License, or
- * (at your option) any later version.
- *
- * This library is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
- * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Lesser General Public
- * License for more details.
- *
- * You should have received a copy of the GNU Lesser General Public
- * License along with this library; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301,
- * USA.
- *
- * [Oracle and Java are registered trademarks of Oracle and/or its affiliates. 
- * Other names may be trademarks of their respective owners.]
- *
- * ---------------
- * ArrayUtils.java
- * ---------------
- * (C) Copyright 2000-present, by David Gilbert and Contributors.
- *
- * Original Author:  David Gilbert;
- * Contributors:     -;
- */
-
 package pdk.chart.util;
 
 import java.util.Arrays;
@@ -45,14 +10,56 @@ public class ArrayUtils {
     /**
      * Private constructor prevents object creation.
      */
-    private ArrayUtils() {
+    private ArrayUtils() {}
+
+    /**
+     * Returns an array of evenly spaced values over the closed interval
+     * from {@code start} to {@code end}, including both endpoints.
+     * <p>
+     * The spacing between consecutive values is calculated as
+     * {@code (end - start) / (count - 1)}. The resulting sequence is
+     * ascending if {@code start < end}, descending if {@code start > end},
+     * and constant if {@code start == end}.
+     * <p>
+     * The last element is explicitly set to {@code end} to eliminate
+     * rounding errors at the upper endpoint.
+     * <p>
+     * For example:
+     * <pre>{@code
+     * linspace(0.0, 1.0, 5);  // [0.0, 0.25, 0.5, 0.75, 1.0]
+     * linspace(0.0, 10.0, 6); // [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]
+     * linspace(5.0, 1.0, 5);  // [5.0, 4.0, 3.0, 2.0, 1.0]
+     * linspace(2.0, 2.0, 3);  // [2.0, 2.0, 2.0]
+     * }</pre>
+     *
+     * @param start the first value of the sequence (inclusive)
+     * @param end   the last value of the sequence (inclusive)
+     * @param count the number of values to generate, at least 2
+     * @return a new array containing {@code count} evenly spaced values
+     * @throws IllegalArgumentException if {@code count} is less than 2
+     */
+    public static double[] linspace(double start,
+            double end, int count) {
+        if (count < 2) {
+            throw new IllegalArgumentException("count must be at least 2.");
+        }
+
+        double[] result = new double[count];
+        double step = (end - start) / (count - 1);
+
+        for (int i = 0; i < count - 1; i++) {
+            result[i] = start + i * step;
+        }
+
+        result[count - 1] = end;
+
+        return result;
     }
 
     /**
-     * Clones a two dimensional array of floats.
+     * Clones a two-dimensional array of floats.
      *
-     * @param array  the array.
-     *
+     * @param array the array.
      * @return A clone of the array.
      */
     public static float[][] clone(float[][] array) {
@@ -71,7 +78,6 @@ public class ArrayUtils {
         }
 
         return result;
-
     }
 
     /**
@@ -79,12 +85,11 @@ public class ArrayUtils {
      * are equal to all the references in {@code array2} (two
      * {@code null} references are considered equal for this test).
      *
-     * @param array1  the first array ({@code null} permitted).
-     * @param array2  the second array ({@code null} permitted).
-     *
+     * @param array1 the first array ({@code null} permitted).
+     * @param array2 the second array ({@code null} permitted).
      * @return A boolean.
      */
-    public static boolean equalReferencesInArrays(Object[] array1, 
+    public static boolean equalReferencesInArrays(Object[] array1,
             Object[] array2) {
         if (array1 == null) {
             return (array2 == null);
@@ -116,9 +121,8 @@ public class ArrayUtils {
     /**
      * Tests two float arrays for equality.
      *
-     * @param array1  the first array ({@code null} permitted).
-     * @param array2  the second arrray ({@code null} permitted).
-     *
+     * @param array1 the first array ({@code null} permitted).
+     * @param array2 the second arrray ({@code null} permitted).
      * @return A boolean.
      */
     public static boolean equal(float[][] array1, float[][] array2) {
@@ -146,8 +150,7 @@ public class ArrayUtils {
      * Returns {@code true} if any two items in the array are equal to
      * one another.  Any {@code null} values in the array are ignored.
      *
-     * @param array  the array to check.
-     *
+     * @param array the array to check.
      * @return A boolean.
      */
     public static boolean hasDuplicateItems(Object[] array) {
@@ -164,42 +167,4 @@ public class ArrayUtils {
         }
         return false;
     }
-
-    /**
-     * Compares the initial elements of two arrays.
-     *
-     * @param a1  array 1.
-     * @param a2  array 2.
-     *
-     * @return An integer showing the relative ordering.
-     */
-    public static int compareVersionArrays (Comparable[] a1, Comparable[] a2)
-    {
-      int length = Math.min (a1.length, a2.length);
-      for (int i = 0; i < length; i++)
-      {
-        Comparable o1 = a1[i];
-        Comparable o2 = a2[i];
-        if (o1 == null && o2 == null)
-        {
-          // cannot decide ..
-          continue;
-        }
-        if (o1 == null)
-        {
-          return 1;
-        }
-        if (o2 == null)
-        {
-           return -1;
-        }
-        int retval = o1.compareTo(o2);
-        if (retval != 0)
-        {
-          return retval;
-        }
-      }
-      return 0;
-    }
-
 }

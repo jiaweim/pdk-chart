@@ -19,47 +19,47 @@ public class BoxAndWhiskerItem implements Serializable {
     /**
      * The mean.
      */
-    private Number mean;
+    private final Number mean;
 
     /**
      * The median.
      */
-    private Number median;
+    private final Number median;
 
     /**
      * The first quarter.
      */
-    private Number q1;
+    private final Number q1;
 
     /**
      * The third quarter.
      */
-    private Number q3;
+    private final Number q3;
 
     /**
      * The minimum regular value.
      */
-    private Number minRegularValue;
+    private final Number minRegularValue;
 
     /**
      * The maximum regular value.
      */
-    private Number maxRegularValue;
+    private final Number maxRegularValue;
 
     /**
      * The minimum outlier.
      */
-    private Number minOutlier;
+    private final Number minOutlier;
 
     /**
      * The maximum outlier.
      */
-    private Number maxOutlier;
+    private final Number maxOutlier;
 
     /**
      * The outliers.
      */
-    private List<? extends Number> outliers;
+    private final List<? extends Number> outliers;
 
     /**
      * Creates a new box-and-whisker item.
@@ -89,7 +89,6 @@ public class BoxAndWhiskerItem implements Serializable {
         this.minOutlier = minOutlier;
         this.maxOutlier = maxOutlier;
         this.outliers = outliers;
-
     }
 
     /**
@@ -104,7 +103,6 @@ public class BoxAndWhiskerItem implements Serializable {
      * @param minOutlier      the minimum outlier value.
      * @param maxOutlier      the maximum outlier value.
      * @param outliers        a list of the outliers.
-     * @since 1.0.7
      */
     public BoxAndWhiskerItem(double mean, double median, double q1, double q3,
             double minRegularValue, double maxRegularValue, double minOutlier,
