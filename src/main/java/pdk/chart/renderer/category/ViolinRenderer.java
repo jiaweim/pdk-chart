@@ -8,6 +8,9 @@ import pdk.chart.data.category.CategoryDataset;
 import pdk.chart.data.statistics.BoxAndWhiskerItem;
 import pdk.chart.data.statistics.ViolinCategoryDataset;
 import pdk.chart.data.statistics.ViolinItem;
+import pdk.chart.entity.CategoryItemEntity;
+import pdk.chart.entity.EntityCollection;
+import pdk.chart.labels.ViolinPointToolTipGenerator;
 import pdk.chart.plot.CategoryPlot;
 import pdk.chart.plot.PlotOrientation;
 import pdk.chart.plot.PlotRenderingInfo;
@@ -15,7 +18,10 @@ import pdk.chart.plot.PlotRenderingInfo;
 import java.awt.*;
 import java.awt.geom.*;
 import java.io.Serial;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.DoubleUnaryOperator;
 
 /**
@@ -54,6 +60,36 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
 
     @Serial
     private static final long serialVersionUID = 1L;
+
+    /**
+     * Optional per-marker tooltip generator, shared when cloning.
+     */
+    private ViolinPointToolTipGenerator pointToolTipGenerator;
+
+    /**
+     * Returns the generator used for individual sample markers.
+     *
+     * @return the generator, or null when markers share the item tooltip
+     */
+    public ViolinPointToolTipGenerator getPointToolTipGenerator() {
+        return pointToolTipGenerator;
+    }
+
+    /**
+     * Enables individual hit testing for markers selected by {@link #setPoints}.
+     * Within a violin the closest center wins when markers overlap. Identical
+     * centers are resolved in reverse drawing order. A null result from the
+     * generator leaves the regular category tooltip in effect.
+     * No per-point entities are built when the generator is null.
+     *
+     * @param generator the generator, or null to restore item-level tooltips
+     */
+    public void setPointToolTipGenerator(ViolinPointToolTipGenerator generator) {
+        if (!Objects.equals(pointToolTipGenerator, generator)) {
+            pointToolTipGenerator = generator;
+            fireChangeEvent();
+        }
+    }
 
     /**
      * The interior display mode.
@@ -562,12 +598,24 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
                 drawInner(g, v, axis, radius, center, left, right, peakWidth);
                 hit = path;
             }
+            var entities = state.getEntityCollection();
+            boolean collect = entities != null && getItemCreateEntity(row, col);
+            List<PointTarget> targets = collect && pointToolTipGenerator != null
+                    && getPoints() != ViolinPoints.NONE ? new ArrayList<>() : null;
             if (getPoints() != ViolinPoints.NONE) {
                 g.setPaint(getItemPaint(row, col));
-                boolean collect = state.getEntityCollection() != null && getItemCreateEntity(row, col);
-                hit = drawPoints(g, v, axis, center, half, left, right, position, spread, hit, collect);
+                BiConsumer<Integer, Ellipse2D> capture = null;
+                if (targets != null) {
+                    var clip = area.getBounds2D();
+                    capture = (sample, dot) -> {
+                        var target = new PointTarget(targets, sample, dot, vertical, clip);
+                        if (target.intersects(clip)) targets.add(target);
+                    };
+                }
+                hit = drawPoints(g, v, axis, center, half, left, right, position, spread,
+                        hit, collect, capture);
             }
-            if (state.getEntityCollection() != null && getItemCreateEntity(row, col)) {
+            if (collect) {
                 Shape target = vertical ? hit : swap.createTransformedShape(hit);
                 if (!area.contains(target.getBounds2D())) {
                     Area clipped = new Area(target);
@@ -575,17 +623,79 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
                     if (clipped.isEmpty()) return;
                     target = clipped;
                 }
-                addItemEntity(state.getEntityCollection(), dataset, row, col, target);
+                addItemEntity(entities, dataset, row, col, target);
+                // The entity collection tests the most recently added shape first.
+                if (targets != null && !targets.isEmpty()) {
+                    addPointEntities(entities, data, row, col, targets);
+                }
             }
         } finally {
             g.dispose();
         }
     }
 
+    /**
+     * Hit testing uses the actual marker positions. Samples are drawn in
+     * value order, so both searches stop once the value-axis distance alone
+     * exceeds the distance to this marker. No pairwise neighbor table is needed.
+     */
+    private static final class PointTarget extends Ellipse2D.Double {
+        @Serial
+        private static final long serialVersionUID = 1L;
+        private final List<PointTarget> strip;
+        private final int index;
+        private final int sample;
+        private final boolean vertical;
+        private final Rectangle2D clip;
+
+        PointTarget(List<PointTarget> strip, int sample, Ellipse2D dot,
+                boolean vertical, Rectangle2D clip) {
+            super(vertical ? dot.getX() : dot.getY(), vertical ? dot.getY() : dot.getX(),
+                    dot.getWidth(), dot.getHeight());
+            this.strip = strip;
+            this.index = strip.size();
+            this.sample = sample;
+            this.vertical = vertical;
+            this.clip = clip;
+        }
+
+        @Override
+        public boolean contains(double x, double y) {
+            if (!clip.contains(x, y) || !super.contains(x, y)) return false;
+            double d = Point2D.distanceSq(x, y, getCenterX(), getCenterY());
+            return !closer(x, y, d, -1) && !closer(x, y, d, 1);
+        }
+
+        private boolean closer(double x, double y, double distance, int step) {
+            for (int i = index + step; i >= 0 && i < strip.size(); i += step) {
+                PointTarget other = strip.get(i);
+                double delta = vertical ? other.getCenterY() - y : other.getCenterX() - x;
+                if (delta * delta >= distance) break;
+                if (Point2D.distanceSq(x, y, other.getCenterX(), other.getCenterY()) < distance)
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    private <R extends Comparable<R>, C extends Comparable<C>> void addPointEntities(
+            EntityCollection entities, ViolinCategoryDataset<R, C> data,
+            int row, int col, List<PointTarget> targets) {
+        var urls = getItemURLGenerator(row, col);
+        String url = urls == null ? null : urls.generateURL(data, row, col);
+        for (PointTarget target : targets) {
+            String text = pointToolTipGenerator.generateToolTip(data, row, col, target.sample);
+            if (text != null) {
+                entities.add(new CategoryItemEntity<>(target, text, url, data,
+                        data.getRowKey(row), data.getColumnKey(col)));
+            }
+        }
+    }
+
     // Category/value coordinates are swapped by the caller for horizontal plots.
     private Shape drawPoints(Graphics2D g, ViolinItem item, DoubleUnaryOperator axis,
             double center, double half, double left, double right, double position,
-            double spread, Shape body, boolean collect) {
+            double spread, Shape body, boolean collect, BiConsumer<Integer, Ellipse2D> capture) {
         ViolinPoints mode = getPoints();
         boolean all = mode == ViolinPoints.ALL;
         BoxAndWhiskerItem stats = item.getStatistics();
@@ -611,6 +721,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
         double[] offsets = spread == 0 ? null : pointOffsets(item, all, spread);
         Path2D.Double markers = collect ? new Path2D.Double() : null;
         Paint paint = g.getPaint();
+        int nextSample = 0;
         for (int k = 0; k < count; k++) {
             double value = all ? item.getSample(k) : outliers.get(k).doubleValue();
             double y = axis.applyAsDouble(value);
@@ -628,6 +739,17 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
                 g.setPaint(paint);
             }
             if (markers != null) markers.append(dot, false);
+            if (capture != null) {
+                if (all) {
+                    capture.accept(k, dot);
+                } else {
+                    // Outliers form a sorted subsequence. Consume equal values separately.
+                    while (nextSample < item.getCount() && item.getSample(nextSample) < value)
+                        nextSample++;
+                    if (nextSample < item.getCount() && item.getSample(nextSample) == value)
+                        capture.accept(nextSample++, dot);
+                }
+            }
         }
         if (markers == null || markers.getCurrentPoint() == null) return body;
         Area hit = new Area(body);
@@ -753,6 +875,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
     @Override
     public boolean equals(Object obj) {
         return obj instanceof ViolinRenderer other && super.equals(obj)
+                && Objects.equals(pointToolTipGenerator, other.pointToolTipGenerator)
                 && inner == other.inner && scale == other.scale && side == other.side
                 && violinWidth == other.violinWidth && itemMargin == other.itemMargin
                 && fillAlpha == other.fillAlpha && drawOutline == other.drawOutline

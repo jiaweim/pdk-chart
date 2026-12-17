@@ -23,6 +23,18 @@ To use pdk-chart in your projects, add the following dependency to your build to
 
 ## Chart Types
 
+- Scatter
+- Line Chart
+- Bar Chart
+- Pie Chart
+- Bubble Chart
+- Box Plot
+- Histogram
+- Violin Plot
+- Heatmap
+- Radar Chart
+- Polar Chart
+
 ### Renderer
 
 #### Shape Lookup Fallback Chain
@@ -113,50 +125,66 @@ Set the default shape. The default shape will only take effect when no series sh
 ### Violin Plot
 
 ```java
+import org.apache.commons.csv.CSVFormat;
 import pdk.chart.CategoryViolinChart;
+import pdk.chart.axis.NumberTickUnit;
 import pdk.chart.data.statistics.DefaultViolinCategoryDataset;
 import pdk.chart.data.statistics.ViolinCalculator;
+import pdk.chart.model.PlotlyChartTheme;
 import pdk.chart.renderer.category.ViolinInner;
+import pdk.chart.renderer.category.ViolinPoints;
 
-import java.io.BufferedReader;
+import java.awt.*;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
-public final class ViolinDemo2 {
+/**
+ * Reproduces px.violin(px.data.tips(), y="total_bill").
+ */
+public final class ViolinDemo1 {
 
-    // read data
     private static double[] readBills() throws IOException {
-        var input = ViolinDemo2.class.getResourceAsStream("tips.csv");
-        try (var reader = new BufferedReader(new InputStreamReader(input,
-                StandardCharsets.UTF_8))) {
-            // skip header
-            reader.readLine();
-            return reader.lines()
-                    .filter(line -> !line.isBlank())
-                    .mapToDouble(line ->
-                            Double.parseDouble(line.substring(0, line.indexOf(','))))
-                    .sorted().toArray();
+        var input = ViolinDemo1.class.getResourceAsStream("tips.csv");
+        var format = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get();
+        try (var reader = new InputStreamReader(input, StandardCharsets.UTF_8);
+             var csv = format.parse(reader)) {
+            return csv.stream().mapToDouble(row -> Double.parseDouble(row.get("total_bill")))
+                    .toArray();
         }
     }
 
+    /**
+     * Creates a single vertical violin with outlier markers.
+     *
+     * @return the styled chart
+     * @throws IOException if the bundled tips data cannot be read
+     */
     public static CategoryViolinChart createChart() throws IOException {
-        double[] bills = readBills();
+        var dataset = new DefaultViolinCategoryDataset<String, String>(ViolinCalculator.plotly());
+        dataset.add(readBills(), "total_bill", "total_bill");
 
-        DefaultViolinCategoryDataset<String, String> dataset
-                = new DefaultViolinCategoryDataset<>(ViolinCalculator.plotly());
-        dataset.add(bills, "total_bill", "total_bill");
-
-        CategoryViolinChart chart = new CategoryViolinChart(dataset,
-                null, "total_bill", false)
+        var chart = new CategoryViolinChart(dataset, null, "total_bill", false)
                 .withInner(ViolinInner.NONE)
+                .withPoints(ViolinPoints.OUTLIERS)
+                .withPointSize(6)
                 .withViolinWidth(0.49)
-                .withOutliersVisible(true);
-        chart.getDomainAxis().setVisible(false);
+                .withFillAlpha(0.5f);
+        PlotlyChartTheme.INSTANCE.apply(chart);
 
+        chart.getDomainAxis().withVisible(false).withLowerMargin(0).withUpperMargin(0);
+        var y = chart.getRangeAxisAsNumber();
+        y.setTickUnit(new NumberTickUnit(10));
+        y.setLowerMargin(1.0 / 18);
+        y.setUpperMargin(1.0 / 18);
+
+        var blue = new Color(0x636EFA);
+        chart.setSeriesPaint(0, blue);
+        chart.getRenderer().setSeriesOutlinePaint(0, blue);
+        chart.getRenderer().setSeriesOutlineStroke(0, new BasicStroke(2f));
         return chart;
     }
-
+    
     static void main() throws IOException {
         var chart = createChart();
         chart.show(800, 560);
@@ -164,94 +192,32 @@ public final class ViolinDemo2 {
 }
 ```
 
-<img src="./images/image-20261216110617107.png" alt="image-20261216110617107" style="zoom:50%;" />
+<img src="./images/image-20261217113317682.png" alt="image-20261217113317682" width="600" />
 
 #### Violin plot with box and data points
 
 ```java
+package pdk.chart.demo;
+
 import pdk.chart.CategoryViolinChart;
-import pdk.chart.api.RectangleInsets;
-import pdk.chart.axis.NumberAxis;
-import pdk.chart.axis.NumberTickUnit;
-import pdk.chart.data.statistics.DefaultViolinCategoryDataset;
-import pdk.chart.data.statistics.ViolinCalculator;
 import pdk.chart.renderer.category.ViolinInner;
 import pdk.chart.renderer.category.ViolinPoints;
 
-import java.awt.*;
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 
-public final class ViolinDemo3 {
+/**
+ * Reproduces px.violin(px.data.tips(), y="total_bill", box=True, points="all").
+ */
+public final class ViolinDemo2 {
 
-    private static final Color BLUE = new Color(0x636EFA);
-    private static final Color TEXT = new Color(0x2A3F5F);
-
-    private static double[] readBills() throws IOException {
-        var input = ViolinDemo3.class.getResourceAsStream("tips.csv");
-        try (var reader = new BufferedReader(new InputStreamReader(input,
-                StandardCharsets.UTF_8))) {
-            // skip header
-            reader.readLine();
-            return reader.lines()
-                    .filter(line -> !line.isBlank())
-                    .mapToDouble(line ->
-                            Double.parseDouble(line.substring(0, line.indexOf(','))))
-                    .toArray();
-        }
-    }
-
+    /**
+     * Adds an inner box plot and displays every observation beside the violin.
+     * The renderer supplies the default point position and jitter for ALL.
+     */
     public static CategoryViolinChart createChart() throws IOException {
-        double[] bills = readBills();
-
-        var dataset = new DefaultViolinCategoryDataset<String, String>(ViolinCalculator.plotly());
-        dataset.add(bills, "total_bill", "total_bill");
-
-        CategoryViolinChart chart = new CategoryViolinChart(dataset,
-                null, "total_bill", false)
+        return ViolinDemo1.createChart()
                 .withInner(ViolinInner.BOX)
-                .withViolinWidth(0.75);
-
-        // Customize settings to match Plotly's style.
-        chart.getDomainAxis()
-                .withVisible(false)
-                .withLowerMargin(0.05)
-                .withUpperMargin(0.05);
-
-        chart.withBackgroundPaint(Color.WHITE)
-                .withPadding(new RectangleInsets(40, 22, 42, 44))
-                .withPlotBackgroundPaint(new Color(0xE5ECF6))
-                .withPlotOutlineVisible(false)
-                .withDomainGridlinesVisible(false)
-                .withRangeGridlinesVisible(true)
-                .withRangeGridlinePaint(Color.WHITE)
-                .withRangeGridlineStroke(new BasicStroke(1f))
-                .withRangeZeroBaselineVisible(false)
-                .withAxisOffset(new RectangleInsets(0, 0, 0, 0));
-
-
-        var y = (NumberAxis) chart.getRangeAxis();
-        y.setAxisLineVisible(false);
-        y.setTickMarksVisible(false);
-        y.setTickUnit(new NumberTickUnit(10));
-        y.setLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
-        y.setTickLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        y.setLabelPaint(TEXT);
-        y.setTickLabelPaint(TEXT);
-        y.setLowerMargin(1.0 / 18);
-        y.setUpperMargin(1.0 / 18);
-
-        var renderer = chart.getRenderer();
-        renderer.setSeriesPaint(0, BLUE);
-        renderer.setSeriesOutlinePaint(0, BLUE);
-        renderer.setSeriesOutlineStroke(0, new BasicStroke(2f));
-        renderer.setFillAlpha(0.5f);
-
-        renderer.setPoints(ViolinPoints.ALL);
-
-        return chart;
+                .withPoints(ViolinPoints.ALL);
     }
 
     static void main() throws IOException {
@@ -262,6 +228,212 @@ public final class ViolinDemo3 {
 ```
 
 <img src="./images/image-20261216112957206.png" alt="image-20261216112957206" style="zoom:50%;" />
+
+#### Multiple Violin Plots
+
+```java
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVRecord;
+import pdk.chart.CategoryViolinChart;
+import pdk.chart.axis.NumberTickUnit;
+import pdk.chart.data.statistics.DefaultViolinCategoryDataset;
+import pdk.chart.data.statistics.ViolinCalculator;
+import pdk.chart.data.statistics.ViolinItem;
+import pdk.chart.model.PlotlyChartTheme;
+import pdk.chart.renderer.category.ViolinInner;
+import pdk.chart.renderer.category.ViolinPoints;
+
+import java.awt.*;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.StringJoiner;
+
+/**
+ * Tip distributions by smoking status and sex, with one tooltip per bill.
+ */
+public final class ViolinDemo4 {
+
+    private static List<CSVRecord> readTips() throws IOException {
+        var input = ViolinDemo4.class.getResourceAsStream("tips.csv");
+        var format = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get();
+        try (var reader = new InputStreamReader(input, StandardCharsets.UTF_8);
+             var csv = format.parse(reader)) {
+            return csv.getRecords();
+        }
+    }
+
+    private static double tip(CSVRecord row) {
+        return Double.parseDouble(row.get("tip"));
+    }
+
+    private static String tooltip(CSVRecord row) {
+        var text = new StringJoiner("<br>", "<html>", "</html>");
+        row.toMap().forEach((name, value) -> text.add(name + "=" + value));
+        return text.toString();
+    }
+
+    /**
+     * Creates four grouped violins using the bundled tips dataset.
+     *
+     * @return the themed chart with box plots and individual observations
+     * @throws IOException if the CSV cannot be loaded
+     */
+    public static CategoryViolinChart createChart() throws IOException {
+        var rows = readTips();
+        var data = new DefaultViolinCategoryDataset<String, String>(ViolinCalculator.plotly());
+        IdentityHashMap<ViolinItem, List<String>> labels = new IdentityHashMap<>();
+        for (String sex : List.of("Female", "Male")) {
+            for (String smoker : List.of("No", "Yes")) {
+                // Stable sorting preserves source order among equal tips.
+                var group = rows.stream()
+                        .filter(r -> sex.equals(r.get("sex")) && smoker.equals(r.get("smoker")))
+                        .sorted(Comparator.comparingDouble(ViolinDemo4::tip))
+                        .toList();
+                data.add(group.stream().mapToDouble(ViolinDemo4::tip).toArray(), sex, smoker);
+                labels.put(data.getItem(sex, smoker), group.stream().map(ViolinDemo4::tooltip).toList());
+            }
+        }
+
+        CategoryViolinChart chart = new CategoryViolinChart(data, "smoker", "tip", true)
+                .withPointToolTipGenerator((dataset, row, column, index) -> {
+                    var texts = labels.get(dataset.getItem(row, column));
+                    return texts == null ? null : texts.get(index);
+                })
+                .withInner(ViolinInner.BOX)
+                .withPoints(ViolinPoints.ALL)
+                .withPointSize(6)
+                .withFillAlpha(0.5f)
+                .withViolinWidth(0.94)
+                .withItemMargin(0.08);
+        PlotlyChartTheme.INSTANCE.apply(chart);
+
+        chart.getRangeAxisAsNumber().setTickUnit(new NumberTickUnit(2));
+        var colors = List.of(new Color(0x636EFA), new Color(0xEF553B));
+        for (int i = 0; i < colors.size(); i++) {
+            chart.setSeriesPaint(i, colors.get(i));
+            chart.getRenderer().setSeriesOutlinePaint(i, colors.get(i));
+            chart.getRenderer().setSeriesOutlineStroke(i, new BasicStroke(2f));
+        }
+        return chart;
+    }
+
+    static void main() throws IOException {
+        var chart = createChart();
+        chart.show(1000, 600);
+    }
+}
+```
+
+<img src="./images/image-20261217115637396.png" alt="image-20261217115637396" style="zoom:67%;" />
+
+### Volcano Plot
+
+```java
+import org.apache.commons.csv.CSVFormat;
+import pdk.chart.VolcanoChart;
+import pdk.chart.model.PlotlyChartTheme;
+import pdk.chart.data.bio.VolcanoItem;
+import pdk.chart.axis.NumberTickUnit;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+
+/**
+ * Dash Bio example using the bundled volcano_data1.csv.
+ */
+public final class VolcanoPlotDemo1 {
+
+    /**
+     * Creates the default plot from the bundled CSV.
+     */
+    public static VolcanoChart createChart() throws IOException {
+        var input = VolcanoPlotDemo1.class.getResourceAsStream("volcano_data1.csv");
+        try (var reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+            return createChart(reader);
+        }
+    }
+
+    /**
+     * Reads EFFECTSIZE, P, SNP and GENE columns and closes the reader.
+     *
+     * @param reader CSV input with a header row
+     * @return the styled volcano chart
+     * @throws IOException if the input cannot be read or a row is invalid
+     */
+    public static VolcanoChart createChart(Reader reader) throws IOException {
+        var format = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get();
+        var rows = new ArrayList<VolcanoItem>();
+        try (var csv = format.parse(reader)) {
+            for (var row : csv) {
+                rows.add(new VolcanoItem(Double.parseDouble(row.get("EFFECTSIZE")),
+                        Double.parseDouble(row.get("P")), row.get("SNP"), row.get("GENE")));
+            }
+        }
+        VolcanoChart chart = new VolcanoChart(rows);
+        PlotlyChartTheme.INSTANCE.apply(chart);
+        
+        chart.getDomainAxisAsNumber().setTickUnit(new NumberTickUnit(0.5));
+        chart.getRangeAxisAsNumber().setTickUnit(new NumberTickUnit(1));
+        return chart;
+    }
+
+    static void main() throws IOException {
+        var chart = createChart();
+        System.out.printf("Total: %d, significant: %d%n",
+                chart.getVolcanoDataset().getObservations().size(), chart.getSignificantCount());
+        chart.show(1100, 640);
+    }
+}
+```
+
+<img src="./images/image-20261217111955299.png" alt="image-20261217111955299" width="600" />
+
+#### Point size and line width
+
+```java
+import pdk.chart.VolcanoChart;
+
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.io.IOException;
+
+/**
+ * Dash Bio volcano plot with larger points and thicker threshold lines.
+ */
+public final class VolcanoPlotDemo2 {
+
+    /**
+     * Reuses the data, theme and axis settings of the first example.
+     *
+     * @return a chart with 10-unit points and dashed threshold lines
+     * @throws IOException if the data cannot be loaded
+     */
+    public static VolcanoChart createChart() throws IOException {
+        return VolcanoPlotDemo1.createChart()
+                .withPointSize(10)
+                .withHighlightSize(10)
+                .withEffectSizeLineStyle(Color.GRAY, dashed(4f))
+                .withPValueLineStyle(Color.GRAY, dashed(2f));
+    }
+
+    private static BasicStroke dashed(float width) {
+        return new BasicStroke(width, BasicStroke.CAP_BUTT,
+                BasicStroke.JOIN_MITER, 10f, new float[]{9f, 9f}, 0f);
+    }
+
+    static void main() throws IOException {
+        var chart = createChart();
+        chart.show(1100, 640);
+    }
+}
+```
+
+<img src="./images/image-20261217112802319.png" alt="image-20261217112802319" width="600" />
 
 ## Configuration
 

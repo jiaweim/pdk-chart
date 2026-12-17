@@ -36,6 +36,7 @@ module pdk.chart {
     exports pdk.chart.urls;
     exports pdk.chart.util;
     exports pdk.chart.data;
+    exports pdk.chart.data.bio;
     exports pdk.chart.data.category;
     exports pdk.chart.data.flow;
     exports pdk.chart.data.function;

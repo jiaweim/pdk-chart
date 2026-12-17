@@ -64,7 +64,6 @@ public final class ViolinDemo3 {
                 .withRangeZeroBaselineVisible(false)
                 .withAxisOffset(new RectangleInsets(0, 0, 0, 0));
 
-
         var y = (NumberAxis) chart.getRangeAxis();
         y.setAxisLineVisible(false);
         y.setTickMarksVisible(false);

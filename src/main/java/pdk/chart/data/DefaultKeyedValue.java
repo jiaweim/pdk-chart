@@ -3,6 +3,7 @@ package pdk.chart.data;
 import pdk.chart.api.PublicCloneable;
 import pdk.chart.util.Args;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.Objects;
 
@@ -15,9 +16,7 @@ import java.util.Objects;
 public class DefaultKeyedValue<K extends Comparable<K>>
         implements KeyedValue<K>, Cloneable, PublicCloneable, Serializable {
 
-    /**
-     * For serialization.
-     */
+    @Serial
     private static final long serialVersionUID = -7388924517460437712L;
 
     /**
@@ -116,7 +115,7 @@ public class DefaultKeyedValue<K extends Comparable<K>>
      */
     @Override
     public Object clone() throws CloneNotSupportedException {
-        return (DefaultKeyedValue) super.clone();
+        return super.clone();
     }
 
     /**

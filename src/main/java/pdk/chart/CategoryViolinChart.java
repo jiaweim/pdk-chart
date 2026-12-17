@@ -3,6 +3,7 @@ package pdk.chart;
 import pdk.chart.axis.CategoryAxis;
 import pdk.chart.axis.NumberAxis;
 import pdk.chart.data.statistics.ViolinCategoryDataset;
+import pdk.chart.labels.ViolinPointToolTipGenerator;
 import pdk.chart.labels.ViolinToolTipGenerator;
 import pdk.chart.plot.PlotOrientation;
 import pdk.chart.renderer.category.*;
@@ -203,6 +204,19 @@ public class CategoryViolinChart extends CategoryChart {
      */
     public CategoryViolinChart withPoints(ViolinPoints points) {
         getRenderer().setPoints(points);
+        return this;
+    }
+
+    /**
+     * Configures tooltips for individual sample markers.
+     * The normal category tooltip remains available on the violin body.
+     *
+     * @param generator the point tooltip generator, or null to disable it
+     * @return this chart
+     * @see ViolinRenderer#setPointToolTipGenerator(ViolinPointToolTipGenerator)
+     */
+    public CategoryViolinChart withPointToolTipGenerator(ViolinPointToolTipGenerator generator) {
+        getRenderer().setPointToolTipGenerator(generator);
         return this;
     }
 

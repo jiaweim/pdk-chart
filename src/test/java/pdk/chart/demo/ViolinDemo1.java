@@ -1,84 +1,62 @@
 package pdk.chart.demo;
 
+import org.apache.commons.csv.CSVFormat;
 import pdk.chart.CategoryViolinChart;
-import pdk.chart.api.RectangleInsets;
-import pdk.chart.axis.NumberAxis;
 import pdk.chart.axis.NumberTickUnit;
 import pdk.chart.data.statistics.DefaultViolinCategoryDataset;
 import pdk.chart.data.statistics.ViolinCalculator;
+import pdk.chart.model.PlotlyChartTheme;
 import pdk.chart.renderer.category.ViolinInner;
+import pdk.chart.renderer.category.ViolinPoints;
 
 import java.awt.*;
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
 /**
- * https://plotly.com/python/violin/ 的复现
+ * Reproduces px.violin(px.data.tips(), y="total_bill").
  */
 public final class ViolinDemo1 {
 
-    private static final Color BLUE = new Color(0x636EFA);
-    private static final Color TEXT = new Color(0x2A3F5F);
-
     private static double[] readBills() throws IOException {
         var input = ViolinDemo1.class.getResourceAsStream("tips.csv");
-        try (var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
-            // skip header
-            reader.readLine();
-
-            return reader.lines().filter(line -> !line.isBlank())
-                    .mapToDouble(line -> Double.parseDouble(line.substring(0, line.indexOf(','))))
-                    .sorted().toArray();
+        var format = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get();
+        try (var reader = new InputStreamReader(input, StandardCharsets.UTF_8);
+             var csv = format.parse(reader)) {
+            return csv.stream().mapToDouble(row -> Double.parseDouble(row.get("total_bill")))
+                    .toArray();
         }
     }
 
+    /**
+     * Creates a single vertical violin with outlier markers.
+     *
+     * @return the styled chart
+     * @throws IOException if the bundled tips data cannot be read
+     */
     public static CategoryViolinChart createChart() throws IOException {
-        double[] bills = readBills();
+        var dataset = new DefaultViolinCategoryDataset<String, String>(ViolinCalculator.plotly());
+        dataset.add(readBills(), "total_bill", "total_bill");
 
-        DefaultViolinCategoryDataset<String, String> dataset = new DefaultViolinCategoryDataset<>(ViolinCalculator.plotly());
-        dataset.add(bills, "total_bill", "total_bill");
-
-        CategoryViolinChart chart = new CategoryViolinChart(dataset, null, "total_bill", false)
+        var chart = new CategoryViolinChart(dataset, null, "total_bill", false)
                 .withInner(ViolinInner.NONE)
-                .withViolinWidth(0.49);
+                .withPoints(ViolinPoints.OUTLIERS)
+                .withPointSize(6)
+                .withViolinWidth(0.49)
+                .withFillAlpha(0.5f);
+        PlotlyChartTheme.INSTANCE.apply(chart);
 
-        chart.getDomainAxis()
-                .withVisible(false)
-                .withLowerMargin(0)
-                .withUpperMargin(0);
-
-        chart.withBackgroundPaint(Color.WHITE)
-                .withPadding(new RectangleInsets(40, 22, 42, 44))
-                .withPlotBackgroundPaint(new Color(0xE5ECF6))
-                .withPlotOutlineVisible(false)
-                .withDomainGridlinesVisible(false)
-                .withRangeGridlinesVisible(true)
-                .withRangeGridlinePaint(Color.WHITE)
-                .withRangeGridlineStroke(new BasicStroke(1f))
-                .withRangeZeroBaselineVisible(false)
-                .withAxisOffset(new RectangleInsets(0, 0, 0, 0));
-
-
-        var y = (NumberAxis) chart.getRangeAxis();
-        y.setAxisLineVisible(false);
-        y.setTickMarksVisible(false);
+        chart.getDomainAxis().withVisible(false).withLowerMargin(0).withUpperMargin(0);
+        var y = chart.getRangeAxisAsNumber();
         y.setTickUnit(new NumberTickUnit(10));
-        y.setLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
-        y.setTickLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        y.setLabelPaint(TEXT);
-        y.setTickLabelPaint(TEXT);
         y.setLowerMargin(1.0 / 18);
         y.setUpperMargin(1.0 / 18);
 
-        var renderer = chart.getRenderer();
-        renderer.setSeriesPaint(0, BLUE);
-        renderer.setSeriesOutlinePaint(0, BLUE);
-        renderer.setSeriesOutlineStroke(0, new BasicStroke(2f));
-        renderer.setFillAlpha(0.5f);
-
-        renderer.setOutliersVisible(true);
+        var blue = new Color(0x636EFA);
+        chart.setSeriesPaint(0, blue);
+        chart.getRenderer().setSeriesOutlinePaint(0, blue);
+        chart.getRenderer().setSeriesOutlineStroke(0, new BasicStroke(2f));
         return chart;
     }
 
