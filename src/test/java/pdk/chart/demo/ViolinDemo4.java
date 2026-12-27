@@ -1,6 +1,7 @@
 package pdk.chart.demo;
 
 import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import pdk.chart.CategoryViolinChart;
 import pdk.chart.axis.NumberTickUnit;
@@ -13,6 +14,7 @@ import pdk.chart.renderer.category.ViolinPoints;
 
 import java.awt.*;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
@@ -26,10 +28,10 @@ import java.util.StringJoiner;
 public final class ViolinDemo4 {
 
     private static List<CSVRecord> readTips() throws IOException {
-        var input = ViolinDemo4.class.getResourceAsStream("tips.csv");
-        var format = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get();
-        try (var reader = new InputStreamReader(input, StandardCharsets.UTF_8);
-             var csv = format.parse(reader)) {
+        InputStream input = ViolinDemo4.class.getResourceAsStream("tips.csv");
+        CSVFormat format = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).get();
+        try (InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8);
+             CSVParser csv = format.parse(reader)) {
             return csv.getRecords();
         }
     }
@@ -51,8 +53,8 @@ public final class ViolinDemo4 {
      * @throws IOException if the CSV cannot be loaded
      */
     public static CategoryViolinChart createChart() throws IOException {
-        var rows = readTips();
-        var data = new DefaultViolinCategoryDataset<String, String>(ViolinCalculator.plotly());
+        List<CSVRecord> rows = readTips();
+        DefaultViolinCategoryDataset<String, String> data = new DefaultViolinCategoryDataset<>(ViolinCalculator.plotly());
         IdentityHashMap<ViolinItem, List<String>> labels = new IdentityHashMap<>();
         for (String sex : List.of("Female", "Male")) {
             for (String smoker : List.of("No", "Yes")) {

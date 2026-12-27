@@ -37,7 +37,6 @@ import java.util.Objects;
  */
 public final class ViolinCalculator implements Serializable {
 
-
     /**
      * Creates a reusable calculator with Plotly-style automatic bandwidth,
      * two bandwidths of padding on each side and an adaptive grid.
@@ -46,32 +45,10 @@ public final class ViolinCalculator implements Serializable {
      * Box statistics continue to follow the library's quartile convention.
      *
      * @return an immutable calculator
-     * @see #estimatePlotlyBandwidth(double[])
      * @see #plotlyPointCount(double, double, double)
      */
     public static ViolinCalculator plotly() {
         return new ViolinCalculator(ADAPTIVE, null, 1.0, 2.0, true);
-    }
-
-
-    /**
-     * Estimates the automatic Gaussian bandwidth used by Plotly violin plots.
-     * The estimate is the larger of one percent of the observed range and
-     * {@code 1.059 * min(s, IQR / 1.349) * n^(-0.2)}, where {@code s} is
-     * the sample standard deviation. Quartiles use linear interpolation at
-     * zero-based rank {@code p * n - 0.5}. The input is left unchanged.
-     *
-     * @param input observations in any order, ignoring NaN and infinities
-     * @return the bandwidth, or zero for a constant or single-value sample
-     * @throws NullPointerException     if input is null
-     * @throws IllegalArgumentException if no finite observations remain or
-     *                                  the bandwidth cannot be represented
-     * @see <a href="https://github.com/plotly/plotly.js/blob/master/src/traces/violin/calc.js">Plotly violin calculation</a>
-     */
-    public static double estimatePlotlyBandwidth(double[] input) {
-        double[] sorted = finiteSorted(input);
-        if (sorted.length == 0) throw new IllegalArgumentException("No finite observations.");
-        return plotlyBandwidthSorted(sorted);
     }
 
     private static double[] finiteSorted(double[] input) {

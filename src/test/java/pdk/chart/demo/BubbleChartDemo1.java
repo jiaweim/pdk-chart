@@ -1,9 +1,10 @@
 package pdk.chart.demo;
 
-import pdk.chart.BubbleChart;
 import pdk.chart.Chart;
+import pdk.chart.ScatterChart;
 import pdk.chart.data.general.DatasetUtils;
 import pdk.chart.data.xy.XYZDataset;
+import pdk.chart.renderer.xy.PointSizeUnit;
 import pdk.chart.swing.ApplicationFrame;
 import pdk.chart.swing.ChartPanel;
 import pdk.chart.swing.UIUtils;
@@ -11,6 +12,12 @@ import pdk.chart.swing.UIUtils;
 import javax.swing.*;
 import java.awt.*;
 
+/**
+ *
+ * @author Jiawei Mao
+ * @version 1.0.0
+ * @since 27 Dec 2026, 6:15 PM
+ */
 public class BubbleChartDemo1 extends ApplicationFrame {
     public BubbleChartDemo1(String title) {
         super(title);
@@ -20,7 +27,12 @@ public class BubbleChartDemo1 extends ApplicationFrame {
     }
 
     private static Chart createChart(XYZDataset dataset) {
-        BubbleChart chart = new BubbleChart(dataset, "X", "Y", "Bubble Chart Demo 1");
+        ScatterChart chart = ScatterChart.bubble(dataset,
+                "X",
+                "Y",
+                "Bubble Chart Demo 1",
+                PointSizeUnit.RANGE_AXIS);
+
         chart.withPlotForegroundAlpha(0.65f)
                 .withPannable(true, true)
                 .withDomainAxisMargin(0.15, 0.15)

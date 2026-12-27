@@ -5,7 +5,6 @@ import pdk.chart.data.xy.XYDataset;
 import pdk.chart.data.xy.XYZDataset;
 import pdk.chart.util.Args;
 import pdk.chart.util.HashUtils;
-import pdk.chart.renderer.xy.XYBubbleRenderer;
 
 import java.io.Serializable;
 import java.text.DateFormat;

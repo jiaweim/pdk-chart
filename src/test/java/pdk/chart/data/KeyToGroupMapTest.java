@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import pdk.chart.TestUtils;
 import pdk.chart.util.CloneUtils;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -32,8 +31,7 @@ public class KeyToGroupMapTest {
         assertEquals("G1", m1.getGroup("K2"));  // after clearing, reverts to
         // default group
 
-        assertThatThrownBy(() -> m1.mapKeyToGroup(null, "G1"))
-                .isInstanceOf(NullPointerException.class);
+        assertThrows(NullPointerException.class, () -> m1.mapKeyToGroup(null, "G1"));
     }
 
     /**
@@ -146,8 +144,7 @@ public class KeyToGroupMapTest {
         assertEquals("Default Group", m1.getGroup("K1"));
 
         // a null argument should throw an exception
-        assertThatThrownBy(() -> m1.getGroup(null))
-                .isInstanceOf(NullPointerException.class);
+        assertThrows(NullPointerException.class, () -> m1.getGroup(null));
     }
 
     /**

@@ -138,7 +138,7 @@ public class XYChart extends Chart {
                     return new XYLineAndShapeRenderer(false, true);
                 }
                 case BUBBLE -> {
-                    return new XYBubbleRenderer(XYBubbleRenderer.ScaleType.SCALE_ON_RANGE_AXIS);
+                    return XYLineAndShapeRenderer.forBubbles(PointSizeUnit.RANGE_AXIS);
                 }
                 case BAR -> {
                     XYBarRenderer renderer = new XYBarRenderer();
@@ -181,7 +181,23 @@ public class XYChart extends Chart {
     /**
      * The underlying XYPlot.
      */
-    protected final XYPlot plot_;
+    protected XYPlot plot_;
+
+    /**
+     * Rebinds the cached plot and primary renderer to the copies created
+     * by the base chart. The datasets remain shared, as in XYPlot.
+     *
+     * @return a chart with its own plot
+     * @throws CloneNotSupportedException if a component cannot be cloned
+     */
+    @Override
+    public Object clone() throws CloneNotSupportedException {
+        XYChart copy = (XYChart) super.clone();
+        copy.plot_ = copy.getXYPlot();
+        copy.renderer0_ = copy.plot_.getRenderer();
+        return copy;
+    }
+
     /**
      * The primary renderer (often shared by subclasses).
      */
@@ -217,6 +233,7 @@ public class XYChart extends Chart {
      * {@link ChartChangeEvent} to all registered listeners.
      *
      * @param paint the paint ({@code null} permitted).
+     * @return this chart
      * @see #getBackgroundPaint()
      */
     public XYChart withBackgroundPaint(Paint paint) {
@@ -229,6 +246,7 @@ public class XYChart extends Chart {
      * {@link PlotChangeEvent} to all registered listeners.
      *
      * @param paint the paint ({@code null} permitted).
+     * @return this chart
      */
     public XYChart withPlotBackgroundPaint(Paint paint) {
         plot_.setBackgroundPaint(paint);
@@ -240,6 +258,7 @@ public class XYChart extends Chart {
      * {@link PlotChangeEvent} to all registered listeners.
      *
      * @param alpha the new alpha transparency.
+     * @return this chart
      */
     public XYChart withPlotForegroundAlpha(float alpha) {
         setPlotForegroundAlpha(alpha);
@@ -251,6 +270,7 @@ public class XYChart extends Chart {
      * all registered listeners.
      *
      * @param insets the new insets ({@code null} not permitted).
+     * @return this chart
      */
     public XYChart withPlotInsets(RectangleInsets insets) {
         plot_.setInsets(insets, true);
@@ -408,10 +428,11 @@ public class XYChart extends Chart {
     }
 
     /**
+     * Assigns a dataset and renderer to the same plot slot.
      *
-     * @param index
-     * @param dataset
-     * @param renderer
+     * @param index    the zero-based slot
+     * @param dataset  the dataset to install
+     * @param renderer the renderer for the dataset
      */
     public void setDataset(int index, XYDataset dataset, XYItemRenderer renderer) {
         requireNonNull(dataset);
@@ -459,6 +480,9 @@ public class XYChart extends Chart {
         return plot_.getDatasetCount();
     }
 
+    /**
+     * Clears the datasets without replacing the axes or renderers.
+     */
     public void clearDatasets() {
         for (int i = 0; i < plot_.getDatasetCount(); i++) {
             plot_.setDataset(i, null);
@@ -494,6 +518,7 @@ public class XYChart extends Chart {
      * You can reverse this if you want to.
      *
      * @param order the rendering order ({@code null} not permitted).
+     * @return this chart
      */
     public XYChart withDatasetRenderingOrder(DatasetRenderingOrder order) {
         plot_.setDatasetRenderingOrder(order);
@@ -554,6 +579,7 @@ public class XYChart extends Chart {
      *
      * @param domainPannable the new flag for domain panning
      * @param rangePannable  the new flag for range panning
+     * @return this chart
      */
     public XYChart withPannable(boolean domainPannable, boolean rangePannable) {
         plot_.setDomainPannable(domainPannable);
@@ -590,6 +616,7 @@ public class XYChart extends Chart {
      *
      * @param lowerMargin the lower margin (e.g. 0.05 = 5%)
      * @param upperMargin the upper margin (e.g. 0.05 = 5%)
+     * @return this chart
      */
     public XYChart withDomainAxisMargin(double lowerMargin, double upperMargin) {
         ValueAxis domainAxis = plot_.getDomainAxis();
@@ -629,6 +656,7 @@ public class XYChart extends Chart {
      *
      * @param lowerMargin the lower margin (e.g. 0.05 = 5%)
      * @param upperMargin the upper margin (e.g. 0.05 = 5%)
+     * @return this chart
      */
     public XYChart withRangeAxisMargin(double lowerMargin, double upperMargin) {
         ValueAxis rangeAxis = plot_.getRangeAxis();
@@ -702,6 +730,7 @@ public class XYChart extends Chart {
      * Sets the paint for the grid lines plotted against the domain axis.
      *
      * @param paint the paint ({@code null} not permitted).
+     * @return this chart
      */
     public XYChart withDomainGridlinePaint(Paint paint) {
         plot_.setDomainGridlinePaint(paint);
@@ -721,6 +750,7 @@ public class XYChart extends Chart {
      * Sets the paint for the grid lines plotted against the range axis.
      *
      * @param paint the paint ({@code null} not permitted).
+     * @return this chart
      */
     public XYChart withRangeGridlinePaint(Paint paint) {
         plot_.setRangeGridlinePaint(paint);
@@ -740,6 +770,7 @@ public class XYChart extends Chart {
      * Controls whether the domain grid-lines are visible.
      *
      * @param visible the new value of the flag.
+     * @return this chart
      */
     public XYChart withDomainGridlinesVisible(boolean visible) {
         plot_.setDomainGridlinesVisible(visible);
@@ -759,6 +790,7 @@ public class XYChart extends Chart {
      * Sets whether the range axis grid lines are visible.
      *
      * @param visible the new value of the flag.
+     * @return this chart
      */
     public XYChart withRangeGridlinesVisible(boolean visible) {
         plot_.setRangeGridlinesVisible(visible);
@@ -907,6 +939,7 @@ public class XYChart extends Chart {
      * Controls whether the zero baseline is drawn for the range axis.
      *
      * @param visible {@code true} to make the baseline visible
+     * @return this chart
      */
     public XYChart withRangeZeroBaselineVisible(boolean visible) {
         plot_.setRangeZeroBaselineVisible(visible);
@@ -981,6 +1014,7 @@ public class XYChart extends Chart {
      * Sets the axis offsets (gap between the data area and the axes).
      *
      * @param offset the offset ({@code null} not permitted).
+     * @return this chart
      */
     public XYChart withAxisOffset(RectangleInsets offset) {
         plot_.setAxisOffset(offset);
@@ -1166,5 +1200,4 @@ public class XYChart extends Chart {
     public void addRendererAnnotation(@NonNull XYAnnotation annotation) {
         renderer0_.addAnnotation(annotation);
     }
-
 }

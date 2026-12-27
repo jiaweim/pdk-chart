@@ -28,7 +28,6 @@ public final class DatasetUtils {
 
     private DatasetUtils() {}
 
-
     /**
      * Create a {@link HistogramDatasetBuilder} to build {@link HistogramDataset}.
      *
@@ -290,6 +289,32 @@ public final class DatasetUtils {
         public DefaultBoxAndWhiskerCategoryDataset<R, C> build() {
             return dataset;
         }
+    }
+
+
+    /**
+     * Starts a scatter dataset. Supply a single key or a key for each row.
+     * <pre>{@code
+     * var data = DatasetUtils.<String>scatter()
+     *         .x(x).y(y).seriesNames(species).sizeValues(length).build();
+     * }</pre>
+     *
+     * @param <S> series key type
+     * @return a new empty builder
+     */
+    public static <S extends Comparable<S>> ScatterDatasetBuilder<S> scatter() {
+        return new ScatterDatasetBuilder<>();
+    }
+
+    /**
+     * Starts a single-series scatter dataset.
+     *
+     * @param <S> series key type
+     * @param key non-null key for all observations
+     * @return a new builder with the series key set
+     */
+    public static <S extends Comparable<S>> ScatterDatasetBuilder<S> scatter(S key) {
+        return new ScatterDatasetBuilder<S>().seriesKey(key);
     }
 
     /**

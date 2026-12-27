@@ -1,30 +1,43 @@
 package pdk.chart.model;
 
 import pdk.chart.Chart;
+import pdk.chart.ScatterChart;
 import pdk.chart.api.RectangleEdge;
 import pdk.chart.api.RectangleInsets;
 import pdk.chart.api.VerticalAlignment;
 import pdk.chart.axis.Axis;
+import pdk.chart.axis.NumberAxis;
 import pdk.chart.block.BlockBorder;
+import pdk.chart.data.xy.ScatterDataset;
 import pdk.chart.legend.LegendTitle;
+import pdk.chart.legend.PaintScaleLegend;
 import pdk.chart.plot.*;
 import pdk.chart.title.TextTitle;
+import pdk.chart.title.Title;
 
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.Paint;
+import java.awt.*;
+import java.awt.geom.Ellipse2D;
 import java.util.Objects;
 
 /**
  * A reusable light theme inspired by Plotly. Applies a white canvas,
  * blue-gray plot background, white gridlines and dark blue typography.
+ * Size-mapped markers get white outlines. Explicit per-series outline
+ * paints, size bounds, size modes and opacity are retained.
+ * Continuous color bars use a borderless strip and matching axis fonts.
  * Numeric axes receive gridlines while category axes do not.
  *
  * <p>Apply before the first render. A fresh drawing supplier provides
  * the categorical palette for automatically assigned series paints.
  * Explicit or previously cached renderer paints are left intact.
- * Axis ranges, tick intervals, markers and datasets are preserved.</p>
+ * Fixed ranges, tick intervals, markers and datasets are preserved.</p>
+ *
+ * <p>For {@link ScatterChart} and its subclasses, automatically assigned
+ * series shapes are centered circles of diameter 6. Explicit and cached
+ * series shapes take precedence. Numeric scatter axes allow their existing
+ * auto-range margins to extend past zero, so a point at the origin is not
+ * clipped by a sticky zero boundary. Other chart types retain their usual
+ * shape sequence and zero-boundary behavior.</p>
  *
  * <p>Use {@code PlotlyChartTheme.INSTANCE.apply(chart)} for a single chart
  * or register the instance with {@link pdk.chart.JChart#setChartTheme(ChartTheme)}
@@ -55,8 +68,7 @@ public final class PlotlyChartTheme implements ChartTheme {
     /**
      * Creates a light Plotly-style theme.
      */
-    public PlotlyChartTheme() {
-    }
+    public PlotlyChartTheme() {}
 
     private static Font font(int size) {
         return new Font(Font.SANS_SERIF, Font.PLAIN, size);
@@ -84,7 +96,7 @@ public final class PlotlyChartTheme implements ChartTheme {
                 title.setPadding(new RectangleInsets(0, 0, 20, 0));
             }
             for (int i = 0; i < chart.getSubtitleCount(); i++) {
-                var subtitle = chart.getSubtitle(i);
+                Title subtitle = chart.getSubtitle(i);
                 if (subtitle instanceof LegendTitle legend) {
                     legend.setPosition(RectangleEdge.RIGHT);
                     legend.setVerticalAlignment(VerticalAlignment.TOP);
@@ -93,20 +105,55 @@ public final class PlotlyChartTheme implements ChartTheme {
                     legend.setPadding(new RectangleInsets(6, 6, 6, 8));
                     legend.setItemFont(KEY);
                     legend.setItemPaint(TEXT);
+                } else if (subtitle instanceof PaintScaleLegend bar) {
+                    styleColorBar(bar);
                 } else if (subtitle instanceof TextTitle text) {
                     text.setFont(LABEL);
                     text.setPaint(TEXT);
                 }
             }
+            if (chart instanceof ScatterChart scatter
+                    && scatter.getDataset() instanceof ScatterDataset<?> data
+                    && data.hasSizeValues()) {
+                scatter.setUseOutlinePaint(true);
+                scatter.setDrawOutlines(true);
+                scatter.getRenderer().setDefaultOutlinePaint(Color.WHITE);
+            }
             if (chart.getPlot() != null) {
-                stylePlot(chart.getPlot());
+                stylePlot(chart.getPlot(), chart instanceof ScatterChart);
             }
         } finally {
             chart.setNotify(notify);
         }
     }
 
+    /**
+     * Styles a continuous color bar while preserving its scale, label,
+     * visibility, position and numeric range.
+     *
+     * @param bar the color bar
+     */
+    private static void styleColorBar(PaintScaleLegend bar) {
+        boolean vertical = bar.getPosition() == RectangleEdge.RIGHT
+                || bar.getPosition() == RectangleEdge.LEFT;
+        bar.setPadding(vertical ? new RectangleInsets(10, 6, 50, 0)
+                : new RectangleInsets(6, 10, 6, 10));
+        bar.setFrame(BlockBorder.NONE);
+        bar.setBackgroundPaint(Color.WHITE);
+        bar.setStripWidth(24);
+        bar.setStripOutlineVisible(false);
+        styleAxis(bar.getAxis());
+        bar.getAxis().setLabelFont(KEY);
+    }
+
     private static void stylePlot(Plot plot) {
+        stylePlot(plot, false);
+    }
+
+    private static void stylePlot(Plot plot, boolean scatter) {
+        Shape[] shapes = scatter
+                ? new Shape[]{new Ellipse2D.Double(-3, -3, 6, 6)}
+                : DefaultDrawingSupplier.DEFAULT_SHAPE_SEQUENCE;
         plot.setBackgroundPaint(PAPER);
         plot.setOutlineVisible(false);
         plot.setDrawingSupplier(new DefaultDrawingSupplier(
@@ -114,8 +161,12 @@ public final class PlotlyChartTheme implements ChartTheme {
                 DefaultDrawingSupplier.DEFAULT_OUTLINE_PAINT_SEQUENCE,
                 DefaultDrawingSupplier.DEFAULT_STROKE_SEQUENCE,
                 DefaultDrawingSupplier.DEFAULT_OUTLINE_STROKE_SEQUENCE,
-                DefaultDrawingSupplier.DEFAULT_SHAPE_SEQUENCE));
+                shapes));
         if (plot instanceof XYPlot<?> xy) {
+            if (scatter) {
+                xy.getDomainAxes().values().forEach(PlotlyChartTheme::allowMarginPastZero);
+                xy.getRangeAxes().values().forEach(PlotlyChartTheme::allowMarginPastZero);
+            }
             xy.setAxisOffset(new RectangleInsets(0, 0, 0, 0));
             xy.setDomainGridlinesVisible(true);
             xy.setRangeGridlinesVisible(true);
@@ -148,8 +199,15 @@ public final class PlotlyChartTheme implements ChartTheme {
         }
     }
 
+    private static void allowMarginPastZero(Axis axis) {
+        if (axis instanceof NumberAxis numberAxis) {
+            numberAxis.setAutoRangeStickyZero(false);
+        }
+    }
+
     private static void styleAxis(Axis axis) {
-        if (axis == null) return;
+        if (axis == null)
+            return;
         axis.setTickMarksVisible(false);
         axis.setAxisLineVisible(false);
         axis.setLabelFont(LABEL);

@@ -1,33 +1,48 @@
 package pdk.chart.demo.plotly;
 
-import pdk.chart.ScatterChartV2;
-import pdk.chart.legend.PaintScaleLegend;
+import pdk.chart.ScatterChart;
+import pdk.chart.model.PlotlyChartTheme;
+import pdk.chart.swing.ChartPanel;
 
-import java.util.HashMap;
+import javax.swing.*;
 
 /**
- *
+ * Iris sepal measurements colored by petal length.
  *
  * @author Jiawei Mao
  * @version 1.0.0
- * @since 01 Jul 2026, 10:29 AM
+ * @since 01 Jul 2026, 10:29
  */
 public class Scatter4 {
-    static void main() {
-        HashMap<String, Object[]> iris = Datasets.iris();
 
-        ScatterChartV2 chart = new ScatterChartV2(
-                (Double[]) iris.get("Sepal Width"),
-                (Double[]) iris.get("Sepal Length"),
-                (Double[]) iris.get("Petal Length"),
-                "x",
-                "y",
-                "Petal Length"
-        );
-        PaintScaleLegend subtitle = (PaintScaleLegend) chart.getSubtitle(0);
-        subtitle.setPadding(10, 0, 50, 0);
-        chart.getRangeAxisAsNumber()
-                .withAutoRangeIncludesZero(false);
-        chart.show();
+    /**
+     * Creates a demo instance.
+     */
+    public Scatter4() {}
+
+    private static ScatterChart createChart() {
+        var iris = new IrisScatterData();
+        var data = iris.sepals()
+                .colorValues(iris.petalLength())
+                .build();
+
+        var chart = new ScatterChart(data, "sepal_width", "sepal_length")
+                .withColorBarLabel("petal_length");
+
+        PlotlyChartTheme.INSTANCE.apply(chart);
+        return chart;
+    }
+
+    /**
+     * Creates a panel for the Iris example.
+     *
+     * @return a panel displaying the interactive scatter plot
+     */
+    public static JPanel createDemoPanel() {
+        return new ChartPanel(createChart());
+    }
+
+    static void main() {
+        createChart().show();
     }
 }

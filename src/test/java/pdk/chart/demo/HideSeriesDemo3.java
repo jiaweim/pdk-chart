@@ -1,28 +1,81 @@
 package pdk.chart.demo;
 
-import pdk.chart.BubbleChart;
-import pdk.chart.Chart;
-import pdk.chart.data.xy.DefaultXYZDataset;
+import pdk.chart.ScatterChart;
+import pdk.chart.data.general.DatasetUtils;
 import pdk.chart.data.xy.XYZDataset;
-import pdk.chart.plot.XYPlot;
-import pdk.chart.renderer.xy.XYItemRenderer;
+import pdk.chart.renderer.xy.PointSizeUnit;
 import pdk.chart.swing.ApplicationFrame;
 import pdk.chart.swing.ChartPanel;
 import pdk.chart.swing.UIUtils;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 
+/**
+ * Demonstrates independent visibility controls for three bubble series.
+ */
 public class HideSeriesDemo3 extends ApplicationFrame {
+
+    /**
+     * Creates the demo window.
+     *
+     * @param title the window title
+     */
     public HideSeriesDemo3(String title) {
         super(title);
-        this.setContentPane(new MyDemoPanel());
+        setContentPane(createDemoPanel());
     }
 
+    private static XYZDataset<String> createSampleDataset() {
+        return DatasetUtils.<String>xyz()
+                .addSeries("Series 1",
+                        new double[]{2.1, 2.3, 2.3},
+                        new double[]{14.1, 11.1, 10.0},
+                        new double[]{2.4, 2.7, 2.7})
+                .addSeries("Series 2",
+                        new double[]{2.2, 2.2, 1.8},
+                        new double[]{14.1, 11.1, 10.0},
+                        new double[]{2.2, 2.2, 2.2})
+                .addSeries("Series 3",
+                        new double[]{1.8, 1.9, 2.3, 3.8},
+                        new double[]{5.4, 4.1, 4.1, 25.0},
+                        new double[]{2.1, 2.2, 1.6, 4.0})
+                .build();
+    }
+
+    private static ScatterChart createChart(XYZDataset<?> dataset) {
+        ScatterChart chart = ScatterChart.bubble(
+                dataset, "X", "Y", "Hide Series Demo 3", PointSizeUnit.RANGE_AXIS);
+        chart.setPannable(true, true);
+        return chart;
+    }
+
+    /**
+     * Creates a chart panel with one checkbox per series.
+     *
+     * @return the panel for use in the demo browser or a standalone window
+     */
     public static JPanel createDemoPanel() {
-        return new MyDemoPanel();
+        XYZDataset<String> dataset = createSampleDataset();
+        ScatterChart chart = createChart(dataset);
+        DemoPanel panel = new DemoPanel(new BorderLayout());
+        panel.addChart(chart);
+
+        ChartPanel chartPanel = new ChartPanel(chart);
+        chartPanel.setMouseWheelEnabled(true);
+        chartPanel.setPreferredSize(new Dimension(500, 270));
+        panel.add(chartPanel, BorderLayout.CENTER);
+
+        JPanel controls = new JPanel();
+        for (int i = 0; i < dataset.getSeriesCount(); i++) {
+            int series = i;
+            JCheckBox box = new JCheckBox(dataset.getSeriesKey(series),
+                    chart.isSeriesVisible(series));
+            box.addItemListener(e -> chart.setSeriesVisible(series, box.isSelected()));
+            controls.add(box);
+        }
+        panel.add(controls, BorderLayout.SOUTH);
+        return panel;
     }
 
     static void main() {
@@ -30,80 +83,5 @@ public class HideSeriesDemo3 extends ApplicationFrame {
         demo.pack();
         UIUtils.centerFrameOnScreen(demo);
         demo.setVisible(true);
-    }
-
-    static class MyDemoPanel extends DemoPanel implements ActionListener {
-        private XYItemRenderer renderer;
-
-        public MyDemoPanel() {
-            super(new BorderLayout());
-            XYZDataset dataset = this.createSampleDataset();
-            Chart chart = this.createChart(dataset);
-            this.addChart(chart);
-            ChartPanel chartPanel = new ChartPanel(chart);
-            chartPanel.setMouseWheelEnabled(true);
-            JPanel boxPanel = new JPanel();
-            JCheckBox box1 = new JCheckBox("Series 1");
-            box1.setActionCommand("S1");
-            box1.addActionListener(this);
-            box1.setSelected(true);
-            JCheckBox box2 = new JCheckBox("Series 2");
-            box2.setActionCommand("S2");
-            box2.addActionListener(this);
-            box2.setSelected(true);
-            JCheckBox box3 = new JCheckBox("Series 3");
-            box3.setActionCommand("S3");
-            box3.addActionListener(this);
-            box3.setSelected(true);
-            boxPanel.add(box1);
-            boxPanel.add(box2);
-            boxPanel.add(box3);
-            this.add(chartPanel);
-            this.add(boxPanel, "South");
-            chartPanel.setPreferredSize(new Dimension(500, 270));
-        }
-
-        private XYZDataset createSampleDataset() {
-            DefaultXYZDataset dataset = new DefaultXYZDataset();
-            double[] x = new double[]{2.1, 2.3, 2.3};
-            double[] y = new double[]{14.1, 11.1, (double) 10.0F};
-            double[] z = new double[]{2.4, 2.7, 2.7};
-            double[][] series = new double[][]{x, y, z};
-            dataset.addSeries("Series 1", series);
-            x = new double[]{2.2, 2.2, 1.8};
-            y = new double[]{14.1, 11.1, (double) 10.0F};
-            z = new double[]{2.2, 2.2, 2.2};
-            series = new double[][]{x, y, z};
-            dataset.addSeries("Series 2", series);
-            x = new double[]{1.8, 1.9, 2.3, 3.8};
-            y = new double[]{5.4, 4.1, 4.1, (double) 25.0F};
-            z = new double[]{2.1, 2.2, 1.6, (double) 4.0F};
-            series = new double[][]{x, y, z};
-            dataset.addSeries("Series 3", series);
-            return dataset;
-        }
-
-        private Chart createChart(XYZDataset dataset) {
-            BubbleChart result = new BubbleChart(dataset, "X", "Y", "Hide Series Demo 3");
-            result.setPannable(true, true);
-            XYPlot plot = (XYPlot) result.getPlot();
-            this.renderer = plot.getRenderer(0);
-            return result;
-        }
-
-        public void actionPerformed(ActionEvent e) {
-            int series = -1;
-            series = switch (e.getActionCommand()) {
-                case "S1" -> 0;
-                case "S2" -> 1;
-                case "S3" -> 2;
-                default -> series;
-            };
-
-            if (series >= 0) {
-                boolean visible = this.renderer.getItemVisible(series, 0);
-                this.renderer.setSeriesVisible(series, !visible);
-            }
-        }
     }
 }

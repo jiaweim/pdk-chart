@@ -1,6 +1,7 @@
 package pdk.chart.demo.plotly;
 
 import pdk.chart.ScatterChart;
+import pdk.chart.model.PlotlyChartTheme;
 import pdk.chart.swing.ChartPanel;
 
 import javax.swing.*;
@@ -22,6 +23,7 @@ public class Scatter2 {
                 (Double[]) iris.get("Sepal Length"),
                 "Sepal Width",
                 "Sepal Length");
+        PlotlyChartTheme.INSTANCE.apply(chart);
         return chart;
     }
 

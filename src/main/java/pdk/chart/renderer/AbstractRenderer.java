@@ -2939,6 +2939,7 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
     @Override
     protected Object clone() throws CloneNotSupportedException {
         AbstractRenderer clone = (AbstractRenderer) super.clone();
+        clone.itemPaintTable = HashBasedTable.create(this.itemPaintTable);
 
         if (this.seriesVisibleMap != null) {
             clone.seriesVisibleMap = new HashMap<>(this.seriesVisibleMap);
@@ -3052,6 +3053,12 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
         SerialUtils.writeShape(this.defaultLegendShape, stream);
         SerialUtils.writeMapOfPaint(this.legendTextPaints, stream);
         SerialUtils.writePaint(this.defaultLegendTextPaint, stream);
+        stream.writeInt(itemPaintTable.size());
+        for (var cell : itemPaintTable.cellSet()) {
+            stream.writeInt(cell.getRowKey());
+            stream.writeInt(cell.getColumnKey());
+            SerialUtils.writePaint(cell.getValue(), stream);
+        }
     }
 
     /**
@@ -3079,10 +3086,24 @@ public abstract class AbstractRenderer implements ChartElement, Cloneable, Seria
         this.defaultLegendShape = SerialUtils.readShape(stream);
         this.legendTextPaints = SerialUtils.readMapOfPaint(stream);
         this.defaultLegendTextPaint = SerialUtils.readPaint(stream);
+        this.itemPaintTable = HashBasedTable.create();
+        int entries;
+        try {
+            entries = stream.readInt();
+        } catch (java.io.EOFException oldFormat) {
+            // Earlier streams ended immediately after the legend text paint.
+            entries = 0;
+        }
+        if (entries < 0) throw new java.io.InvalidObjectException("Negative item paint count");
+        for (int i = 0; i < entries; i++) {
+            int row = stream.readInt();
+            int column = stream.readInt();
+            Paint paint = SerialUtils.readPaint(stream);
+            if (paint != null) itemPaintTable.put(row, column, paint);
+        }
 
         // listeners are not restored automatically, but storage must be
         // provided...
         this.listenerList = new EventListenerList();
     }
-
 }

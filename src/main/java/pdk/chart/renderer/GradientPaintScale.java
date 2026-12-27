@@ -2,6 +2,7 @@ package pdk.chart.renderer;
 
 import org.jspecify.annotations.NonNull;
 import pdk.chart.api.PublicCloneable;
+import pdk.chart.util.SerialUtils;
 
 import java.awt.*;
 import java.io.Serializable;
@@ -186,5 +187,43 @@ public class GradientPaintScale
                 (GradientPaintScale) super.clone();
         clone.lookupTable = new ArrayList<>(this.lookupTable);
         return clone;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        return obj instanceof GradientPaintScale s
+                && Double.compare(lowerBound, s.lowerBound) == 0
+                && Double.compare(upperBound, s.upperBound) == 0
+                && Objects.equals(defaultPaint, s.defaultPaint)
+                && lookupTable.equals(s.lookupTable);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(lowerBound, upperBound, defaultPaint, lookupTable);
+    }
+
+    /**
+     * Writes the fallback paint along with the color stops.
+     *
+     * @param out output stream
+     * @throws java.io.IOException if writing fails
+     */
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+        out.defaultWriteObject();
+        SerialUtils.writePaint(defaultPaint, out);
+    }
+
+    /**
+     * Restores the fallback paint and color stops.
+     *
+     * @param in input stream
+     * @throws java.io.IOException    if reading fails
+     * @throws ClassNotFoundException if a stored type is unavailable
+     */
+    private void readObject(java.io.ObjectInputStream in)
+            throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        defaultPaint = SerialUtils.readPaint(in);
     }
 }
