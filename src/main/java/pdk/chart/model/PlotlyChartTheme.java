@@ -12,6 +12,8 @@ import pdk.chart.data.xy.ScatterDataset;
 import pdk.chart.legend.LegendTitle;
 import pdk.chart.legend.PaintScaleLegend;
 import pdk.chart.plot.*;
+import pdk.chart.renderer.category.ViolinInner;
+import pdk.chart.renderer.category.ViolinRenderer;
 import pdk.chart.title.TextTitle;
 import pdk.chart.title.Title;
 
@@ -38,6 +40,12 @@ import java.util.Objects;
  * auto-range margins to extend past zero, so a point at the origin is not
  * clipped by a sticky zero boundary. Other chart types retain their usual
  * shape sequence and zero-boundary behavior.</p>
+ *
+ * <p>Violin plots use matching series outlines, two-unit strokes and
+ * an optional rectangular inner box. The default interior is hidden.
+ * Explicit interior, point, width and series settings are retained.
+ * A single redundant category label is suppressed. Apply after installing
+ * the dataset so that the category layout can be determined.</p>
  *
  * <p>Use {@code PlotlyChartTheme.INSTANCE.apply(chart)} for a single chart
  * or register the instance with {@link pdk.chart.JChart#setChartTheme(ChartTheme)}
@@ -187,6 +195,9 @@ public final class PlotlyChartTheme implements ChartTheme {
             category.setRangeZeroBaselineVisible(false);
             category.getDomainAxes().values().forEach(PlotlyChartTheme::styleAxis);
             category.getRangeAxes().values().forEach(PlotlyChartTheme::styleAxis);
+            if (category.getRenderer() instanceof ViolinRenderer violin) {
+                styleViolin(category, violin);
+            }
         }
         if (plot instanceof CombinedDomainXYPlot<?> combined) {
             combined.getSubplots().forEach(PlotlyChartTheme::stylePlot);
@@ -196,6 +207,27 @@ public final class PlotlyChartTheme implements ChartTheme {
             combined.getSubplots().forEach(PlotlyChartTheme::stylePlot);
         } else if (plot instanceof CombinedRangeCategoryPlot combined) {
             combined.getSubplots().forEach(PlotlyChartTheme::stylePlot);
+        }
+    }
+
+    private static void styleViolin(CategoryPlot<?, ?> plot, ViolinRenderer renderer) {
+        var data = plot.getDataset();
+        var domain = plot.getDomainAxis();
+        var range = plot.getRangeAxis();
+        boolean single = data != null && data.getColumnCount() == 1 && data.getRowCount() == 1;
+        renderer.applyViolinDefaults(ViolinInner.NONE, single ? 0.49 : 0.7);
+        renderer.setMatchOutlineToSeries(true);
+        renderer.setAutoPopulateSeriesOutlineStroke(false);
+        renderer.setDefaultOutlineStroke(new BasicStroke(2f));
+        renderer.setBoxWidth(0.25);
+        if (single && domain != null && range != null
+                && (domain.getLabel() == null || domain.getLabel().isBlank())) {
+            String key = Objects.toString(data.getColumnKey(0), "");
+            if (key.isBlank() || key.equals(range.getLabel())) {
+                domain.setVisible(false);
+                domain.setLowerMargin(0);
+                domain.setUpperMargin(0);
+            }
         }
     }
 

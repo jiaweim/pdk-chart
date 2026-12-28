@@ -1,6 +1,7 @@
 package pdk.chart.demo;
 
 import pdk.chart.CategoryViolinChart;
+import pdk.chart.model.PlotlyChartTheme;
 import pdk.chart.renderer.category.ViolinInner;
 import pdk.chart.renderer.category.ViolinPoints;
 
@@ -19,13 +20,14 @@ public final class ViolinDemo2 {
      * @throws IOException if the bundled tips data cannot be read
      */
     public static CategoryViolinChart createChart() throws IOException {
-        return ViolinDemo1.createChart()
+        CategoryViolinChart chart = ViolinDemo1.createChart()
                 .withInner(ViolinInner.BOX)
                 .withPoints(ViolinPoints.ALL);
+        PlotlyChartTheme.INSTANCE.apply(chart);
+        return chart;
     }
 
     static void main() throws IOException {
-        var chart = createChart();
-        chart.show(800, 560);
+        createChart().show(800, 560);
     }
 }

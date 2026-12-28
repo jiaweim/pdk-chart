@@ -6,13 +6,11 @@ import org.apache.commons.csv.CSVRecord;
 import pdk.chart.CategoryViolinChart;
 import pdk.chart.axis.NumberTickUnit;
 import pdk.chart.data.statistics.DefaultViolinCategoryDataset;
-import pdk.chart.data.statistics.ViolinCalculator;
 import pdk.chart.data.statistics.ViolinItem;
 import pdk.chart.model.PlotlyChartTheme;
 import pdk.chart.renderer.category.ViolinInner;
 import pdk.chart.renderer.category.ViolinPoints;
 
-import java.awt.*;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -54,7 +52,7 @@ public final class ViolinDemo4 {
      */
     public static CategoryViolinChart createChart() throws IOException {
         List<CSVRecord> rows = readTips();
-        DefaultViolinCategoryDataset<String, String> data = new DefaultViolinCategoryDataset<>(ViolinCalculator.plotly());
+        DefaultViolinCategoryDataset<String, String> data = new DefaultViolinCategoryDataset<>();
         IdentityHashMap<ViolinItem, List<String>> labels = new IdentityHashMap<>();
         for (String sex : List.of("Female", "Male")) {
             for (String smoker : List.of("No", "Yes")) {
@@ -75,19 +73,11 @@ public final class ViolinDemo4 {
                 })
                 .withInner(ViolinInner.BOX)
                 .withPoints(ViolinPoints.ALL)
-                .withPointSize(6)
-                .withFillAlpha(0.5f)
                 .withViolinWidth(0.94)
                 .withItemMargin(0.08);
         PlotlyChartTheme.INSTANCE.apply(chart);
 
         chart.getRangeAxisAsNumber().setTickUnit(new NumberTickUnit(2));
-        var colors = List.of(new Color(0x636EFA), new Color(0xEF553B));
-        for (int i = 0; i < colors.size(); i++) {
-            chart.setSeriesPaint(i, colors.get(i));
-            chart.getRenderer().setSeriesOutlinePaint(i, colors.get(i));
-            chart.getRenderer().setSeriesOutlineStroke(i, new BasicStroke(2f));
-        }
         return chart;
     }
 

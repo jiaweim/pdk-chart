@@ -24,6 +24,8 @@ import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.DoubleUnaryOperator;
 
+import static java.util.Objects.requireNonNull;
+
 /**
  * Draws the sampled density curves of a {@link ViolinCategoryDataset}.
  * Each column is a category and each row is a series. Missing cells are
@@ -39,6 +41,11 @@ import java.util.function.DoubleUnaryOperator;
  * each curve by its trapezoidal integral before applying a common scale.
  * Equal displayed areas assume a linear value axis, equal slot widths
  * and no clipping. Normalization uses visible items across all categories.
+ * <p>
+ * The default appearance combines an inner box with outlier markers,
+ * a two-sided outline, equal peak widths and 50% fill opacity.
+ * Density padding and domain bounds are applied by
+ * {@link pdk.chart.data.statistics.ViolinCalculator} before rendering.
  * <p>
  * The fill uses the item paint. Outline paint and stroke are inherited
  * from the renderer. Interior marks and outlines are independent of the
@@ -64,7 +71,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
     /**
      * Optional per-marker tooltip generator, shared when cloning.
      */
-    private ViolinPointToolTipGenerator pointToolTipGenerator;
+    private ViolinPointToolTipGenerator pointToolTipGenerator_;
 
     /**
      * Returns the generator used for individual sample markers.
@@ -72,7 +79,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
      * @return the generator, or null when markers share the item tooltip
      */
     public ViolinPointToolTipGenerator getPointToolTipGenerator() {
-        return pointToolTipGenerator;
+        return pointToolTipGenerator_;
     }
 
     /**
@@ -85,8 +92,8 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
      * @param generator the generator, or null to restore item-level tooltips
      */
     public void setPointToolTipGenerator(ViolinPointToolTipGenerator generator) {
-        if (!Objects.equals(pointToolTipGenerator, generator)) {
-            pointToolTipGenerator = generator;
+        if (!Objects.equals(pointToolTipGenerator_, generator)) {
+            pointToolTipGenerator_ = generator;
             fireChangeEvent();
         }
     }
@@ -95,6 +102,86 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
      * The interior display mode.
      */
     private ViolinInner inner = ViolinInner.BOX;
+
+    /**
+     * Whether the application explicitly chose the interior.
+     */
+    private boolean innerSpecified;
+    /**
+     * Whether the application explicitly chose the width.
+     */
+    private boolean widthSpecified;
+    /**
+     * Use the series paint for outlines without a series-specific override.
+     */
+    private boolean matchOutlineToSeries;
+    /**
+     * Relative box width, or zero for the compact box glyph.
+     */
+    private double boxWidth;
+
+    /**
+     * Applies theme defaults without replacing explicit choices, including
+     * a call to setInner(BOX) made before applying a theme.
+     *
+     * @param mode  fallback interior
+     * @param width fallback fraction of the available slot in (0, 1]
+     * @throws IllegalArgumentException if width is out of range
+     * @throws NullPointerException     if mode is null
+     */
+    public void applyViolinDefaults(ViolinInner mode, double width) {
+        requireNonNull(mode);
+        if (!(width > 0 && width <= 1)) throw new IllegalArgumentException("width");
+        if (!innerSpecified) inner = mode;
+        if (!widthSpecified) violinWidth = width;
+        fireChangeEvent();
+    }
+
+    /**
+     * Selects the series color for outlines with no explicit series outline.
+     *
+     * @param enabled true to follow changes to the series paint
+     */
+    public void setMatchOutlineToSeries(boolean enabled) {
+        matchOutlineToSeries = enabled;
+        fireChangeEvent();
+    }
+
+    /**
+     * Returns the outline paint, respecting the series override first.
+     *
+     * @param row    series index
+     * @param column category index
+     * @return the effective outline paint
+     */
+    @Override
+    public Paint getItemOutlinePaint(int row, int column) {
+        if (matchOutlineToSeries && getSeriesOutlinePaint(row) == null)
+            return getItemPaint(row, column);
+        return super.getItemOutlinePaint(row, column);
+    }
+
+    /**
+     * Chooses the inner box glyph. Zero restores the compact median dot
+     * and thick quartile line. Positive values draw a rectangular box.
+     *
+     * @param fraction box width relative to the violin, from zero to one
+     * @throws IllegalArgumentException if the fraction is out of range
+     */
+    public void setBoxWidth(double fraction) {
+        if (!(fraction >= 0 && fraction <= 1)) throw new IllegalArgumentException("boxWidth");
+        boxWidth = fraction;
+        fireChangeEvent();
+    }
+
+    /**
+     * Returns the relative box width.
+     *
+     * @return the width fraction, or zero for the compact glyph
+     */
+    public double getBoxWidth() {
+        return boxWidth;
+    }
 
     /**
      * The density scaling mode.
@@ -119,7 +206,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
     /**
      * The fill opacity multiplier.
      */
-    private float fillAlpha = 0.65f;
+    private float fillAlpha = 0.5f;
 
     /**
      * Whether to draw the density outline.
@@ -129,7 +216,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
     /**
      * Whether to mark the outliers supplied by the statistical summary.
      */
-    private boolean outliersVisible;
+    private boolean outliersVisible = true;
 
     /**
      * Marker diameter in Java2D units. Zero denotes the default in older streams.
@@ -139,7 +226,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
     /**
      * Explicit selection. Null preserves the flag in legacy serialized renderers.
      */
-    private ViolinPoints points;
+    private ViolinPoints points = ViolinPoints.OUTLIERS;
 
     /**
      * Optional override in units of the nominal violin half-width.
@@ -152,12 +239,14 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
     private Double jitter;
 
     /**
-     * Returns the marker selection, initially {@link ViolinPoints#NONE}.
+     * Returns the marker selection, initially {@link ViolinPoints#OUTLIERS}.
      *
      * @return the effective marker selection
      */
     public ViolinPoints getPoints() {
-        if (points != null) return points;
+        if (points != null) {
+            return points;
+        }
         return outliersVisible ? ViolinPoints.OUTLIERS : ViolinPoints.NONE;
     }
 
@@ -171,9 +260,9 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
      * @throws NullPointerException if mode is null
      */
     public void setPoints(ViolinPoints mode) {
-        Objects.requireNonNull(mode, "mode");
+        requireNonNull(mode, "mode");
         if (mode != getPoints()) {
-            points = mode;
+            this.points = mode;
             outliersVisible = mode == ViolinPoints.OUTLIERS
                     || mode == ViolinPoints.SUSPECTED_OUTLIERS;
             fireChangeEvent();
@@ -317,7 +406,8 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
      * @see #getInner()
      */
     public void setInner(ViolinInner v) {
-        inner = Objects.requireNonNull(v);
+        inner = requireNonNull(v);
+        innerSpecified = true;
         fireChangeEvent();
     }
 
@@ -338,7 +428,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
      * @see #getScale()
      */
     public void setScale(ViolinScale v) {
-        scale = Objects.requireNonNull(v);
+        scale = requireNonNull(v);
         fireChangeEvent();
     }
 
@@ -359,7 +449,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
      * @see #getSide()
      */
     public void setSide(ViolinSide v) {
-        side = Objects.requireNonNull(v);
+        side = requireNonNull(v);
         fireChangeEvent();
     }
 
@@ -382,6 +472,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
     public void setViolinWidth(double v) {
         if (!(v > 0 && v <= 1)) throw new IllegalArgumentException("violinWidth");
         violinWidth = v;
+        widthSpecified = true;
         fireChangeEvent();
     }
 
@@ -408,7 +499,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
     }
 
     /**
-     * Returns the fill opacity multiplier. The default is {@code 0.65}.
+     * Returns the fill opacity multiplier. The default is {@code 0.5}.
      *
      * @return the fill opacity multiplier
      * @see #setFillAlpha(float)
@@ -595,12 +686,12 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
                     g.setStroke(getItemOutlineStroke(row, col));
                     g.draw(path);
                 }
-                drawInner(g, v, axis, radius, center, left, right, peakWidth);
+                drawInner(g, v, axis, radius, center, left, right, peakWidth, getItemOutlinePaint(row, col));
                 hit = path;
             }
             var entities = state.getEntityCollection();
             boolean collect = entities != null && getItemCreateEntity(row, col);
-            List<PointTarget> targets = collect && pointToolTipGenerator != null
+            List<PointTarget> targets = collect && pointToolTipGenerator_ != null
                     && getPoints() != ViolinPoints.NONE ? new ArrayList<>() : null;
             if (getPoints() != ViolinPoints.NONE) {
                 g.setPaint(getItemPaint(row, col));
@@ -684,7 +775,7 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
         var urls = getItemURLGenerator(row, col);
         String url = urls == null ? null : urls.generateURL(data, row, col);
         for (PointTarget target : targets) {
-            String text = pointToolTipGenerator.generateToolTip(data, row, col, target.sample);
+            String text = pointToolTipGenerator_.generateToolTip(data, row, col, target.sample);
             if (text != null) {
                 entities.add(new CategoryItemEntity<>(target, text, url, data,
                         data.getRowKey(row), data.getColumnKey(col)));
@@ -808,12 +899,14 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
         double rank = Math.clamp(item.getCount() * fraction - 0.5, 0, item.getCount() - 1);
         int i = (int) rank;
         double a = item.getSample(i);
-        if (rank == i) return a;
+        if (rank == i)
+            return a;
         return a + (rank - i) * (item.getSample(i + 1) - a);
     }
 
     private void drawInner(Graphics2D g, ViolinItem v, DoubleUnaryOperator axis,
-            DoubleUnaryOperator radius, double center, double left, double right, double width) {
+            DoubleUnaryOperator radius, double center, double left, double right, double width,
+            Paint outline) {
         if (inner == ViolinInner.NONE
                 || (inner == ViolinInner.POINT && getPoints() == ViolinPoints.ALL)) return;
         var s = v.getStatistics();
@@ -824,6 +917,20 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
             case NONE -> {
             }
             case BOX -> {
+                if (boxWidth > 0) {
+                    double half = width * (right - left) * boxWidth / 2;
+                    double cx = center + (left + right) * half;
+                    double a = axis.applyAsDouble(s.getQ1().doubleValue());
+                    double b = axis.applyAsDouble(s.getQ3().doubleValue());
+                    double mid = axis.applyAsDouble(median);
+                    g.setPaint(outline);
+                    g.setStroke(new BasicStroke(2f));
+                    g.draw(new Line2D.Double(cx, axis.applyAsDouble(s.getMinRegularValue().doubleValue()), cx, a));
+                    g.draw(new Line2D.Double(cx, b, cx, axis.applyAsDouble(s.getMaxRegularValue().doubleValue())));
+                    g.draw(new Rectangle2D.Double(cx - half, Math.min(a, b), 2 * half, Math.abs(a - b)));
+                    g.draw(new Line2D.Double(cx - half, mid, cx + half, mid));
+                    break;
+                }
                 g.setStroke(new BasicStroke(1.2f));
                 g.draw(new Line2D.Double(x, axis.applyAsDouble(s.getMinRegularValue().doubleValue()),
                         x, axis.applyAsDouble(s.getMaxRegularValue().doubleValue())));
@@ -875,7 +982,9 @@ public class ViolinRenderer extends AbstractCategoryItemRenderer implements Publ
     @Override
     public boolean equals(Object obj) {
         return obj instanceof ViolinRenderer other && super.equals(obj)
-                && Objects.equals(pointToolTipGenerator, other.pointToolTipGenerator)
+                && Objects.equals(pointToolTipGenerator_, other.pointToolTipGenerator_)
+                && innerSpecified == other.innerSpecified && widthSpecified == other.widthSpecified
+                && matchOutlineToSeries == other.matchOutlineToSeries && boxWidth == other.boxWidth
                 && inner == other.inner && scale == other.scale && side == other.side
                 && violinWidth == other.violinWidth && itemMargin == other.itemMargin
                 && fillAlpha == other.fillAlpha && drawOutline == other.drawOutline

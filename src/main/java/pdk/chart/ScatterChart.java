@@ -901,10 +901,13 @@ public class ScatterChart extends XYChart {
     public ScatterChart withHoverData(String label, Object[] values) {
         requireNonNull(label, "label");
 
-        if (values.length != columns().getRowCount())
+        if (values.length != columns().getRowCount()) {
             throw new IllegalArgumentException("Hover column length must match X.");
+        }
         var tips = mappedTips();
-        if (tips == null) throw new IllegalStateException("A custom tooltip generator is installed.");
+        if (tips == null) {
+            throw new IllegalStateException("A custom tooltip generator is installed.");
+        }
         tips.extra.put(label, java.util.Arrays.stream(values).map(String::valueOf).toList());
         return this;
     }
@@ -1128,12 +1131,16 @@ public class ScatterChart extends XYChart {
     }
 
     private XYZDataset<?> requireXYZ() {
-        if (getDataset() instanceof XYZDataset<?> xyz) return xyz;
+        if (getDataset() instanceof XYZDataset<?> xyz) {
+            return xyz;
+        }
         throw new IllegalStateException("A color scale requires an XYZ dataset.");
     }
 
     private PaintScaleLegend requireBar() {
-        if (colorBar == null) throw new IllegalStateException("Configure a paint scale first.");
+        if (colorBar == null) {
+            throw new IllegalStateException("Configure a paint scale first.");
+        }
         return colorBar;
     }
 
@@ -1188,7 +1195,9 @@ public class ScatterChart extends XYChart {
     public ScatterChart withColorRange(double lower, double upper) {
         validateRange(lower, upper);
         PaintScale scale = getPaintScale();
-        if (scale == null) return withPaintScale(gradient(lower, upper, null));
+        if (scale == null) {
+            return withPaintScale(gradient(lower, upper, null));
+        }
         if (scale instanceof RemappedScale mapped) scale = mapped.original;
         return withPaintScale(new RemappedScale(scale, lower, upper));
     }

@@ -11,24 +11,26 @@ import java.util.Objects;
  * Computes box-and-whisker statistics and a Gaussian kernel density
  * estimate (KDE) for one violin. A calculator can be reused across groups.
  * <p>
- * For a nonconstant sample of {@code n} finite observations, the automatic
- * base bandwidth follows Silverman's rule of thumb:
- * {@code 0.9 * min(s, IQR / 1.34) * n^(-1/5)}, where {@code s} is the
- * sample standard deviation and {@code IQR} is the interquartile range.
- * If the IQR is zero, the rule uses {@code s} alone as the scale.
- * The effective bandwidth {@code h} is the base bandwidth multiplied by
- * {@code bandwidthAdjust}. Larger values of {@code h} smooth the curve.
+ * The default calculator use a Plotly-style
+ * bandwidth and an adaptive grid. For a nonconstant sample the base
+ * bandwidth is the larger of the sample span divided by 100 and
+ * {@code 1.059 * min(sd, IQR / 1.349) * n^(-0.2)}. The quartiles for
+ * this rule use interpolated ranks. Box statistics retain the library's
+ * own quartile convention. Fixed grids retain the Silverman estimator
+ * used by the four-argument constructor. A supplied bandwidth overrides
+ * either estimator. The effective bandwidth {@code h} includes the
+ * configured multiplier.
  * <p>
- * The grid spans {@code [min - cut * h, max + cut * h]}. A zero
- * {@code cut} restricts evaluation to the observed range. The density
- * is not renormalized over this interval. Increasing {@code points}
- * improves grid resolution without changing the bandwidth.
- * <p>
- * For example, to evaluate the density two bandwidths beyond each end
- * of the sample:
+ * The evaluation interval starts at {@code min - cut * h} and ends at
+ * {@code max + cut * h}, clipped to the optional inclusive domain.
+ * Bounds restrict only the padding. All finite observations must lie
+ * inside the domain. The Gaussian kernels are neither reflected at the
+ * boundaries nor renormalized on the clipped interval. A physical limit
+ * can therefore produce a flat end with nonzero density.
  * <pre>{@code
- * var calculator = new ViolinCalculator(256, null, 1.0, 2.0);
- * ViolinItem item = calculator.calculate(new double[]{1, 2, 2, 3, 5});
+ * var calculator = ViolinCalculator.builder()
+ *         .lowerBound(0).upperBound(100).build();
+ * var item = calculator.calculate(new double[]{0, 5, 20, 95, 100});
  * }</pre>
  *
  * @author Jiawei Mao
@@ -38,17 +40,118 @@ import java.util.Objects;
 public final class ViolinCalculator implements Serializable {
 
     /**
-     * Creates a reusable calculator with Plotly-style automatic bandwidth,
-     * two bandwidths of padding on each side and an adaptive grid.
-     * The bandwidth and grid are recomputed for each group. The point count
-     * is available from {@link ViolinItem#getPointCount()} after calculation.
-     * Box statistics continue to follow the library's quartile convention.
+     * Starts a builder with the same settings as {@link #ViolinCalculator()}.
      *
-     * @return an immutable calculator
-     * @see #plotlyPointCount(double, double, double)
+     * @return a new builder
      */
-    public static ViolinCalculator plotly() {
-        return new ViolinCalculator(ADAPTIVE, null, 1.0, 2.0, true);
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * Builds immutable calculators. Mutating this builder does not affect
+     * previously built calculators. The grid count is checked immediately. Other settings are validated at build time.
+     */
+    public static final class Builder {
+        private int points = ADAPTIVE;
+        private Double bandwidth;
+        private double bandwidthAdjust = 1.0;
+        private double cut = 2.0;
+        private Double lowerBound;
+        private Double upperBound;
+
+        private Builder() {}
+
+        /**
+         * Selects a fixed grid and, unless overridden, Silverman bandwidth.
+         *
+         * @param count number of points including both endpoints, at least two
+         * @return this builder
+         * @throws IllegalArgumentException if count is less than two
+         */
+        public Builder points(int count) {
+            if (count < 2) throw new IllegalArgumentException("At least two grid points required.");
+            points = count;
+            return this;
+        }
+
+        /**
+         * Restores adaptive sampling and Plotly-style automatic bandwidth.
+         * An explicitly supplied bandwidth still takes precedence.
+         *
+         * @return this builder
+         */
+        public Builder adaptive() {
+            points = ADAPTIVE;
+            return this;
+        }
+
+        /**
+         * Sets the base bandwidth before adjustment.
+         *
+         * @param value a finite positive bandwidth in sample units
+         * @return this builder
+         */
+        public Builder bandwidth(double value) {
+            bandwidth = value;
+            return this;
+        }
+
+        /**
+         * Scales either the automatic or the supplied bandwidth.
+         *
+         * @param factor finite positive multiplier, initially 1
+         * @return this builder
+         */
+        public Builder bandwidthAdjust(double factor) {
+            bandwidthAdjust = factor;
+            return this;
+        }
+
+        /**
+         * Sets the requested extension before applying domain limits.
+         *
+         * @param value finite nonnegative padding in bandwidths, initially 2
+         * @return this builder
+         */
+        public Builder cut(double value) {
+            cut = value;
+            return this;
+        }
+
+        /**
+         * Sets the inclusive lower limit in sample units.
+         *
+         * @param value finite minimum, for example zero for nonnegative data
+         * @return this builder
+         */
+        public Builder lowerBound(double value) {
+            lowerBound = value;
+            return this;
+        }
+
+        /**
+         * Sets the inclusive upper limit in sample units.
+         *
+         * @param value finite maximum, for example 100 for percentages
+         * @return this builder
+         */
+        public Builder upperBound(double value) {
+            upperBound = value;
+            return this;
+        }
+
+        /**
+         * Creates a reusable calculator. Both bounds are optional.
+         *
+         * @return a snapshot of the settings
+         * @throws IllegalArgumentException for invalid bandwidth, adjustment,
+         *                                  padding, nonfinite bounds or a lower bound at or above the upper bound
+         */
+        public ViolinCalculator build() {
+            return new ViolinCalculator(points, bandwidth, bandwidthAdjust, cut,
+                    lowerBound, upperBound);
+        }
     }
 
     private static double[] finiteSorted(double[] input) {
@@ -56,7 +159,18 @@ public final class ViolinCalculator implements Serializable {
                 .filter(Double::isFinite).sorted().toArray();
     }
 
-    private static double plotlyBandwidthSorted(double[] sorted) {
+    /**
+     * Estimates the KDE bandwidth using the normal reference rule
+     * with a robust scale estimate and a minimum bandwidth of one
+     * hundredth of the sample range.
+     * <p>
+     * This implementation follows the bandwidth selection strategy
+     * used by Plotly.
+     *
+     * @param sorted the finite sample values in ascending order
+     * @return the estimated bandwidth
+     */
+    private static double estimatedBandwidthSorted(double[] sorted) {
         int n = sorted.length;
         double span = sorted[n - 1] - sorted[0];
         if (span == 0) return 0;
@@ -90,7 +204,7 @@ public final class ViolinCalculator implements Serializable {
      * @throws IllegalArgumentException for invalid bounds, invalid bandwidth
      *                                  or an interval count that cannot be represented
      */
-    public static int plotlyPointCount(double start, double end, double h) {
+    public static int calculatePointCount(double start, double end, double h) {
         if (!Double.isFinite(start) || !Double.isFinite(end) || end < start
                 || !Double.isFinite(h) || h < 0 || (end > start && h == 0)) {
             throw new IllegalArgumentException("Invalid grid bounds or bandwidth.");
@@ -124,21 +238,31 @@ public final class ViolinCalculator implements Serializable {
     private final double cut;
 
     /**
+     * Inclusive lower limit, or null for no limit.
+     */
+    private final Double lowerBound;
+    /**
+     * Inclusive upper limit, or null for no limit.
+     */
+    private final Double upperBound;
+
+    /**
      * Zero is reserved for automatic Plotly sampling.
      */
     private static final int ADAPTIVE = 0;
 
     /**
-     * Creates a calculator with 128 grid points, automatic bandwidth
-     * selection, a multiplier of 1.0 and no extension beyond the sample range.
+     * Creates an adaptive calculator with automatic Plotly-style bandwidth,
+     * a multiplier of 1, two bandwidths of padding per side and no bounds.
      */
     public ViolinCalculator() {
-        this(128, null, 1, 0);
+        this(ADAPTIVE, null, 1.0, 2.0, null, null);
     }
 
 
     /**
-     * Creates a calculator with the specified density estimation settings.
+     * Creates a fixed-grid calculator with unbounded padding and automatic
+     * Silverman bandwidth when no explicit bandwidth is supplied.
      *
      * @param points          the number of equally spaced grid points, including both
      *                        endpoints, at least 2
@@ -152,15 +276,23 @@ public final class ViolinCalculator implements Serializable {
      */
     public ViolinCalculator(int points, Double bandwidth, double bandwidthAdjust,
             double cut) {
-        this(points, bandwidth, bandwidthAdjust, cut, false);
+        this(points, bandwidth, bandwidthAdjust, cut, null, null);
+        if (points == ADAPTIVE) throw new IllegalArgumentException("At least two grid points required.");
     }
 
     private ViolinCalculator(int points, Double bandwidth, double bandwidthAdjust,
-            double cut, boolean adaptive) {
-        if ((adaptive ? points != ADAPTIVE : points < 2) || !(cut >= 0 && Double.isFinite(cut))
+            double cut, Double lowerBound, Double upperBound) {
+        if ((points != ADAPTIVE && points < 2) || !(cut >= 0 && Double.isFinite(cut))
                 || !(bandwidthAdjust > 0 && Double.isFinite(bandwidthAdjust))
                 || (bandwidth != null && !(bandwidth > 0 && Double.isFinite(bandwidth))))
             throw new IllegalArgumentException("Invalid KDE settings");
+        if ((lowerBound != null && !Double.isFinite(lowerBound))
+                || (upperBound != null && !Double.isFinite(upperBound))
+                || (lowerBound != null && upperBound != null && lowerBound >= upperBound)) {
+            throw new IllegalArgumentException("Bounds must be finite and lowerBound < upperBound.");
+        }
+        this.lowerBound = lowerBound;
+        this.upperBound = upperBound;
         this.points = points;
         this.bandwidth = bandwidth;
         this.bandwidthAdjust = bandwidthAdjust;
@@ -170,7 +302,7 @@ public final class ViolinCalculator implements Serializable {
     /**
      * Returns the configured grid size, or zero for an adaptive grid.
      *
-     * @return the fixed point count, or zero for {@link #plotly()}
+     * @return the fixed point count, or zero for adaptive sampling
      */
     public int getPoints() {
         return points;
@@ -203,6 +335,24 @@ public final class ViolinCalculator implements Serializable {
         return cut;
     }
 
+    /**
+     * Returns the inclusive lower domain limit.
+     *
+     * @return the lower limit in sample units, or null if unrestricted
+     */
+    public Double getLowerBound() {
+        return lowerBound;
+    }
+
+    /**
+     * Returns the inclusive upper domain limit.
+     *
+     * @return the upper limit in sample units, or null if unrestricted
+     */
+    public Double getUpperBound() {
+        return upperBound;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (!(o instanceof ViolinCalculator that)) return false;
@@ -210,7 +360,9 @@ public final class ViolinCalculator implements Serializable {
         return points == that.points
                 && Double.compare(bandwidthAdjust, that.bandwidthAdjust) == 0
                 && Double.compare(cut, that.cut) == 0
-                && Objects.equals(bandwidth, that.bandwidth);
+                && Objects.equals(bandwidth, that.bandwidth)
+                && Objects.equals(lowerBound, that.lowerBound)
+                && Objects.equals(upperBound, that.upperBound);
     }
 
     @Override
@@ -219,13 +371,16 @@ public final class ViolinCalculator implements Serializable {
         result = 31 * result + Objects.hashCode(bandwidth);
         result = 31 * result + Double.hashCode(bandwidthAdjust);
         result = 31 * result + Double.hashCode(cut);
+        result = 31 * result + Objects.hashCode(lowerBound);
+        result = 31 * result + Objects.hashCode(upperBound);
         return result;
     }
 
     @Override
     public String toString() {
         return "ViolinCalculator[points=" + points + ", bandwidth=" + bandwidth
-                + ", bandwidthAdjust=" + bandwidthAdjust + ", cut=" + cut + "]";
+                + ", bandwidthAdjust=" + bandwidthAdjust + ", cut=" + cut
+                + ", lowerBound=" + lowerBound + ", upperBound=" + upperBound + "]";
     }
 
     /**
@@ -242,7 +397,8 @@ public final class ViolinCalculator implements Serializable {
      * @return the sorted sample, summary statistics and sampled density,
      * or {@code null} if no finite observations remain
      * @throws NullPointerException     if {@code input} is {@code null}
-     * @throws IllegalArgumentException if the effective bandwidth is invalid,
+     * @throws IllegalArgumentException if any finite sample lies outside the domain,
+     *                                  the effective bandwidth is invalid,
      *                                  a grid coordinate is nonfinite or the sampled density cannot
      *                                  be normalized. For a poorly resolved curve, increase the grid
      *                                  resolution or the bandwidth.
@@ -256,13 +412,18 @@ public final class ViolinCalculator implements Serializable {
             return null;
         }
 
+        double min = samples[0];
+        double max = samples[n - 1];
+        if (lowerBound != null && min < lowerBound) {
+            throw new IllegalArgumentException("Sample minimum " + min + " is below " + lowerBound);
+        }
+        if (upperBound != null && max > upperBound) {
+            throw new IllegalArgumentException("Sample maximum " + max + " is above " + upperBound);
+        }
         BoxAndWhiskerItem stats = BoxAndWhiskerCalculator.calculateBoxAndWhiskerStatistics(
                 Arrays.stream(samples).boxed().toList());
 
-        double min = samples[0];
-        double max = samples[n - 1];
-
-        if (min == max) { // min=max
+        if (min == max) {
             return new ViolinItem(samples, new double[]{min}, new double[]{0}, 0, stats);
         }
 
@@ -271,7 +432,7 @@ public final class ViolinCalculator implements Serializable {
         if (bandwidth != null) {
             h = bandwidth;
         } else if (points == ADAPTIVE) {
-            h = plotlyBandwidthSorted(samples);
+            h = estimatedBandwidthSorted(samples);
         } else {
             double iqr = stats.getQ3().doubleValue()
                     - stats.getQ1().doubleValue();
@@ -287,7 +448,12 @@ public final class ViolinCalculator implements Serializable {
 
         double start = min - cut * h;
         double end = max + cut * h;
-        int count = points == ADAPTIVE ? plotlyPointCount(start, end, h) : points;
+        if (lowerBound != null) start = Math.max(start, lowerBound);
+        if (upperBound != null) end = Math.min(end, upperBound);
+        if (!Double.isFinite(end - start)) {
+            throw new IllegalArgumentException("Nonfinite KDE grid span.");
+        }
+        int count = points == ADAPTIVE ? calculatePointCount(start, end, h) : points;
         double[] grid = ArrayUtils.linspace(start, end, count);
         // Evaluate the Gaussian KDE
         double[] densities = KernelDensityEstimator.evaluate(samples, grid, h);

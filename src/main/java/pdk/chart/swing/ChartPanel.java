@@ -16,6 +16,8 @@ import pdk.chart.swing.editor.ChartEditorManager;
 import pdk.chart.util.Args;
 
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.event.EventListenerList;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
@@ -109,11 +111,6 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
      * Action command to save as PNG.
      */
     protected static final String SAVE_AS_PNG_COMMAND = "SAVE_AS_PNG";
-
-    /**
-     * Action command to save as PNG - use screen size
-     */
-    protected static final String SAVE_AS_PNG_SIZE_COMMAND = "SAVE_AS_PNG_SIZE";
 
     /**
      * Action command to save as SVG.
@@ -1114,8 +1111,7 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
     public void setDefaultDirectoryForSaveAs(File directory) {
         if (directory != null) {
             if (!directory.isDirectory()) {
-                throw new IllegalArgumentException(
-                        "The 'directory' argument is not a directory.");
+                throw new IllegalArgumentException("The 'directory' argument is not a directory.");
             }
         }
         this.defaultDirectoryForSaveAs = directory;
@@ -1377,7 +1373,6 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
             result = entities != null ? entities.getEntity(x, y) : null;
         }
         return result;
-
     }
 
     /**
@@ -1505,8 +1500,7 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
                     AffineTransform st = AffineTransform.getScaleInstance(
                             this.scaleX, this.scaleY);
                     bufferG2.transform(st);
-                    this.chart.draw(bufferG2, chartArea, this.anchor,
-                            this.info);
+                    this.chart.draw(bufferG2, chartArea, this.anchor, this.info);
                     bufferG2.setTransform(saved);
                 } else {
                     this.chart.draw(bufferG2, bufferArea, this.anchor,
@@ -1601,32 +1595,13 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
                 doCopy();
                 break;
             case SAVE_AS_PNG_COMMAND:
-                try {
-                    doSaveAs();
-                } catch (IOException e) {
-                    JOptionPane.showMessageDialog(this, "I/O error occurred.",
-                            localizationResources.getString("Save_as_PNG"), JOptionPane.WARNING_MESSAGE);
-                }
-                break;
-            case SAVE_AS_PNG_SIZE_COMMAND:
-                try {
-                    final Dimension ss = Toolkit.getDefaultToolkit().getScreenSize();
-                    doSaveAs(ss.width, ss.height);
-                } catch (IOException e) {
-                    JOptionPane.showMessageDialog(ChartPanel.this, "I/O error occurred.",
-                            localizationResources.getString("Save_as_PNG"), JOptionPane.WARNING_MESSAGE);
-                }
+                exportWithSize("PNG");
                 break;
             case SAVE_AS_SVG_COMMAND:
-                try {
-                    saveAsSVG(null);
-                } catch (IOException e) {
-                    JOptionPane.showMessageDialog(this, "I/O error occurred.",
-                            localizationResources.getString("Save_as_SVG"), JOptionPane.WARNING_MESSAGE);
-                }
+                exportWithSize("SVG");
                 break;
             case SAVE_AS_PDF_COMMAND:
-                saveAsPDF(null);
+                exportWithSize("PDF");
                 break;
             case PRINT_COMMAND:
                 createChartPrintJob();
@@ -1734,7 +1709,7 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
                         setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
                     }
                 }
-                // the actual panning occurs later in the mouseDragged() 
+                // the actual panning occurs later in the mouseDragged()
                 // method
             }
         } else if (!this.selectionZoomStrategy.isActivated()) {
@@ -1861,7 +1836,7 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
     @Override
     public void mouseReleased(MouseEvent e) {
 
-        // if we've been panning, we need to reset now that the mouse is 
+        // if we've been panning, we need to reset now that the mouse is
         // released...
         if (this.panLast != null) {
             this.panLast = null;
@@ -2411,118 +2386,280 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
         systemClipboard.setContents(selection, null);
     }
 
+    // Carry the selected density with this request, never as panel state.
+    private static final class PngSize extends Dimension {
+        private static final long serialVersionUID = 1L;
+        private final double scale;
+
+        PngSize(int width, int height, double scale) {
+            super(width, height);
+            this.scale = scale;
+        }
+    }
+
+    private void exportWithSize(String format) {
+        Dimension size = chooseExportSize(format);
+        if (size == null) return;
+        try {
+            switch (format) {
+                case "PNG" -> {
+                    if (size instanceof PngSize png && png.scale != 1.0) {
+                        saveAsPNG(null, png.width, png.height, png.scale);
+                    } else {
+                        doSaveAs(size.width, size.height);
+                    }
+                }
+                case "SVG" -> saveAsSVG(null, size.width, size.height);
+                case "PDF" -> saveAsPDF(null, size.width, size.height);
+                default -> throw new IllegalArgumentException(format);
+            }
+        } catch (IOException | RuntimeException ex) {
+            JOptionPane.showMessageDialog(this, ex.toString(),
+                    localizationResources.getString("Save_as_" + format),
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     /**
-     * Opens a file chooser and gives the user an opportunity to save the chart
-     * in PNG format.
+     * Prompts for the export dimensions without resizing the panel.
+     * The initial values are the current panel dimensions, or the preferred
+     * dimensions for a panel that has not yet been laid out.
      *
-     * @throws IOException if there is an I/O error.
+     * @param format PNG, SVG or PDF
+     * @return the logical size in pixels for PNG and SVG, or points for
+     * PDF, or null if the user cancels
+     */
+    protected Dimension chooseExportSize(String format) {
+        Dimension preferred = getPreferredSize();
+        int w = getWidth() > 0 ? getWidth() : Math.max(1, preferred.width);
+        int h = getHeight() > 0 ? getHeight() : Math.max(1, preferred.height);
+        String unit = "PDF".equals(format) ? " (pt)" : " (px)";
+        String title = localizationResources.getString("Save_as_" + format);
+        JTextField width = new JTextField(Integer.toString(w), 9);
+        JTextField height = new JTextField(Integer.toString(h), 9);
+        boolean png = "PNG".equals(format);
+
+        JPanel form = new JPanel(new GridLayout(0, 2, 8, 6));
+        JLabel widthLabel = new JLabel(localizationResources.getString("Export_width") + unit);
+        JLabel heightLabel = new JLabel(localizationResources.getString("Export_height") + unit);
+        widthLabel.setLabelFor(width);
+        heightLabel.setLabelFor(height);
+        form.add(widthLabel);
+        form.add(width);
+        form.add(heightLabel);
+        form.add(height);
+
+        JComboBox<Double> scale = png ? createPngScaleSelector() : null;
+        if (png) {
+            JLabel scaleLabel = new JLabel(localizationResources.getString("PNG_scale"));
+            scaleLabel.setLabelFor(scale);
+            form.add(scaleLabel);
+            form.add(scale);
+            JLabel pixels = new JLabel();
+            form.add(new JLabel(localizationResources.getString("PNG_pixels")));
+            form.add(pixels);
+            Runnable update = () -> {
+                try {
+                    Dimension d = pngPixels(Integer.parseInt(width.getText().trim()),
+                            Integer.parseInt(height.getText().trim()), (Double) scale.getSelectedItem());
+                    pixels.setText(d.width + " × " + d.height + " px");
+                } catch (IllegalArgumentException ex) {
+                    pixels.setText("—");
+                }
+            };
+            DocumentListener listener = new DocumentListener() {
+                public void insertUpdate(DocumentEvent e) {update.run();}
+
+                public void removeUpdate(DocumentEvent e) {update.run();}
+
+                public void changedUpdate(DocumentEvent e) {update.run();}
+            };
+            width.getDocument().addDocumentListener(listener);
+            height.getDocument().addDocumentListener(listener);
+            scale.addActionListener(e -> update.run());
+            update.run();
+        }
+        while (JOptionPane.showConfirmDialog(this, form, title,
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            try {
+                w = Integer.parseInt(width.getText().trim());
+                h = Integer.parseInt(height.getText().trim());
+                if (png) {
+                    double factor = (Double) scale.getSelectedItem();
+                    pngPixels(w, h, factor);
+                    return new PngSize(w, h, factor);
+                }
+                checkExportSize(w, h, false);
+                return new Dimension(w, h);
+            } catch (IllegalArgumentException ex) {
+                JOptionPane.showMessageDialog(this, localizationResources.getString("Invalid_size"),
+                        title, JOptionPane.WARNING_MESSAGE);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Reads the panel's current graphics configuration each time the PNG
+     * dialog opens. A detached panel defaults to 1x. The selected ratio
+     * applies uniformly to both axes to preserve the chart aspect ratio.
+     *
+     * @return a new selector initialized with the current display scale
+     */
+    protected JComboBox<Double> createPngScaleSelector() {
+        GraphicsConfiguration config = getGraphicsConfiguration();
+        return pngScaleSelector(config == null ? null : config.getDefaultTransform());
+    }
+
+    static JComboBox<Double> pngScaleSelector(AffineTransform transform) {
+        double factor = transform == null ? 1.0
+                : Math.max(transform.getScaleX(), transform.getScaleY());
+        if (!Double.isFinite(factor) || factor < 1.0) factor = 1.0;
+        SortedSet<Double> choices = new TreeSet<>(List.of(1.0, 1.25, 1.5, 2.0, 3.0, 4.0));
+        choices.add(factor);
+        JComboBox<Double> selector = new JComboBox<>(choices.toArray(Double[]::new));
+        selector.setSelectedItem(factor);
+        return selector;
+    }
+
+    private static void checkExportSize(int width, int height, boolean raster) {
+        if (width <= 0 || height <= 0 || (raster && (long) width * height > Integer.MAX_VALUE)) {
+            throw new IllegalArgumentException(localizationResources.getString("Invalid_size"));
+        }
+    }
+
+    private File chooseExportFile(String format) {
+        String extension = format.toLowerCase(Locale.ROOT);
+        JFileChooser chooser = new JFileChooser();
+        chooser.setCurrentDirectory(defaultDirectoryForSaveAs);
+        String key = "PNG".equals(format) ? "PNG_Image_Files" : format + "_Files";
+        chooser.setFileFilter(new FileNameExtensionFilter(
+                localizationResources.getString(key), extension));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return null;
+        File file = chooser.getSelectedFile();
+        if (isEnforceFileExtensions() && !file.getName().toLowerCase(Locale.ROOT)
+                .endsWith("." + extension)) {
+            file = new File(file.getPath() + "." + extension);
+        }
+        if (file.exists() && JOptionPane.showConfirmDialog(this,
+                localizationResources.getString("FILE_EXISTS_CONFIRM_OVERWRITE"),
+                localizationResources.getString("Save_as_" + format),
+                JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
+            return null;
+        }
+        return file;
+    }
+
+    /**
+     * Opens the PNG file chooser using the current panel dimensions.
+     *
+     * @throws IOException if the image cannot be written
      */
     public void doSaveAs() throws IOException {
         doSaveAs(-1, -1);
     }
 
     /**
-     * Opens a file chooser and gives the user an opportunity to save the chart
-     * in PNG format.
+     * Opens the PNG file chooser. A nonpositive dimension defaults to the
+     * corresponding panel dimension.
      *
-     * @param w the width for the saved image (if less than or equal to zero,
-     *          the panel width will be used);
-     * @param h the height for the PNG image (if less than or equal to zero,
-     *          the panel height will be used);
-     * @throws IOException if there is an I/O error.
+     * @param w image width in pixels
+     * @param h image height in pixels
+     * @throws IOException if the image cannot be written
      */
     public void doSaveAs(int w, int h) throws IOException {
-        JFileChooser fileChooser = new JFileChooser();
-        fileChooser.setCurrentDirectory(this.defaultDirectoryForSaveAs);
-        FileNameExtensionFilter filter = new FileNameExtensionFilter(
-                localizationResources.getString("PNG_Image_Files"), "png");
-        fileChooser.addChoosableFileFilter(filter);
-        fileChooser.setFileFilter(filter);
+        saveAsPNG(null, w > 0 ? w : getWidth(), h > 0 ? h : getHeight());
+    }
 
-        int option = fileChooser.showSaveDialog(this);
-        if (option == JFileChooser.APPROVE_OPTION) {
-            String filename = fileChooser.getSelectedFile().getPath();
-            if (isEnforceFileExtensions()) {
-                if (!filename.endsWith(".png")) {
-                    filename = filename + ".png";
-                }
-            }
-            if (w <= 0) {
-                w = getWidth();
-            }
-            if (h <= 0) {
-                h = getHeight();
-            }
-            JChart.saveChartAsPNG(new File(filename), this.chart, w, h);
+    /**
+     * Renders a PNG directly at the requested pixel dimensions.
+     *
+     * @param file   output file, or null to open the file chooser
+     * @param width  positive image width in pixels
+     * @param height positive image height in pixels
+     * @throws IllegalArgumentException if a dimension is nonpositive or
+     *                                  the pixel count exceeds the integer range
+     * @throws IOException              if the image cannot be written
+     */
+    public void saveAsPNG(File file, int width, int height) throws IOException {
+        checkExportSize(width, height, true);
+        if (file == null) {
+            file = chooseExportFile("PNG");
+        }
+        if (file != null) {
+            JChart.saveChartAsPNG(file, chart, width, height);
+        }
+    }
+
+    private static Dimension pngPixels(int width, int height, double scale) {
+        checkExportSize(width, height, true);
+        if (!Double.isFinite(scale) || scale < 1.0) {
+            throw new IllegalArgumentException("PNG scale must be finite and at least 1.");
+        }
+        long w = Math.round(width * scale);
+        long h = Math.round(height * scale);
+        if (w > Integer.MAX_VALUE || h > Integer.MAX_VALUE || w * h > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(localizationResources.getString("Invalid_size"));
+        }
+        return new Dimension((int) w, (int) h);
+    }
+
+    /**
+     * Renders the chart directly at a higher pixel density while retaining
+     * the logical layout. For example, 800 by 600 at scale 2 produces a
+     * 1600 by 1200 PNG. Each output dimension is rounded to the nearest
+     * pixel. The scale affects pixel count, not DPI metadata.
+     *
+     * @param file   output file, or null to open the file chooser
+     * @param width  positive logical chart width
+     * @param height positive logical chart height
+     * @param scale  finite pixel ratio of at least 1
+     * @throws IllegalArgumentException if the dimensions or scale are
+     *                                  invalid or the resulting pixel count exceeds the integer range
+     * @throws IOException              if the image cannot be written
+     */
+    public void saveAsPNG(File file, int width, int height, double scale) throws IOException {
+        Dimension pixels = pngPixels(width, height, scale);
+        if (scale == 1.0) {
+            saveAsPNG(file, width, height);
+            return;
+        }
+        if (file == null) file = chooseExportFile("PNG");
+        if (file == null) return;
+        var image = chart.createBufferedImage(pixels.width, pixels.height, width, height, null);
+        try (OutputStream out = new BufferedOutputStream(new FileOutputStream(file))) {
+            JChart.writeBufferedImageAsPNG(out, image);
         }
     }
 
     /**
-     * Saves the chart in SVG format (a filechooser will be displayed so that
-     * the user can specify the filename).  Note that this method only works
-     * if the JFreeSVG library is on the classpath...if this library is not
-     * present, the method will fail.
+     * Exports SVG at the current panel size.
      *
-     * @param f the file.
-     * @throws IOException if there is an exception.
+     * @param file output file, or null to open the file chooser
+     * @throws IOException if the document cannot be written
      */
-    protected void saveAsSVG(File f) throws IOException {
-        File file = f;
-        if (file == null) {
-            JFileChooser fileChooser = new JFileChooser();
-            fileChooser.setCurrentDirectory(this.defaultDirectoryForSaveAs);
-            FileNameExtensionFilter filter = new FileNameExtensionFilter(
-                    localizationResources.getString("SVG_Files"), "svg");
-            fileChooser.addChoosableFileFilter(filter);
-            fileChooser.setFileFilter(filter);
+    protected void saveAsSVG(File file) throws IOException {
+        saveAsSVG(file, getWidth(), getHeight());
+    }
 
-            int option = fileChooser.showSaveDialog(this);
-            if (option == JFileChooser.APPROVE_OPTION) {
-                String filename = fileChooser.getSelectedFile().getPath();
-                if (isEnforceFileExtensions()) {
-                    if (!filename.endsWith(".svg")) {
-                        filename = filename + ".svg";
-                    }
-                }
-                file = new File(filename);
-                if (file.exists()) {
-                    String fileExists = localizationResources.getString(
-                            "FILE_EXISTS_CONFIRM_OVERWRITE");
-                    int response = JOptionPane.showConfirmDialog(this,
-                            fileExists,
-                            localizationResources.getString("Save_as_SVG"),
-                            JOptionPane.OK_CANCEL_OPTION);
-                    if (response == JOptionPane.CANCEL_OPTION) {
-                        file = null;
-                    }
-                }
-            }
-        }
-
-        if (file != null) {
-            // use reflection to get the SVG string
-            String svg = generateSVG(getWidth(), getHeight());
-            BufferedWriter writer = null;
-            Exception originalException = null;
-            try {
-                writer = new BufferedWriter(new FileWriter(file));
-                writer.write("<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n");
-                writer.write(svg + "\n");
-                writer.flush();
-            } catch (Exception e) {
-                originalException = e;
-            }
-            try {
-                if (writer != null) {
-                    writer.close();
-                }
-            } catch (IOException ex) {
-                RuntimeException th = new RuntimeException(ex);
-                if (originalException != null)
-                    th.addSuppressed(originalException);
-                throw th;
-            }
-        }
+    /**
+     * Renders a vector document using JFreeSVG.
+     *
+     * @param file   output file, or null to open the file chooser
+     * @param width  positive viewport width in CSS pixels
+     * @param height positive viewport height in CSS pixels
+     * @throws IllegalArgumentException if either dimension is nonpositive
+     * @throws IllegalStateException    if JFreeSVG is unavailable
+     * @throws IOException              if the document cannot be generated or written
+     */
+    public void saveAsSVG(File file, int width, int height) throws IOException {
+        checkExportSize(width, height, false);
+        if (file == null) file = chooseExportFile("SVG");
+        if (file == null) return;
+        String svg = generateSVG(width, height);
+        if (svg == null) throw new IOException("Could not generate SVG.");
+        java.nio.file.Files.writeString(file.toPath(),
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + svg + "\n");
     }
 
     /**
@@ -2577,49 +2714,28 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
     }
 
     /**
-     * Saves the chart in PDF format (a filechooser will be displayed so that
-     * the user can specify the filename).  Note that this method only works
-     * if the OrsonPDF library is on the classpath...if this library is not
-     * present, the method will fail.
+     * Exports PDF at the current panel size in points.
      *
-     * @param f the file.
+     * @param file output file, or null to open the file chooser
      */
-    protected void saveAsPDF(File f) {
-        File file = f;
-        if (file == null) {
-            JFileChooser fileChooser = new JFileChooser();
-            fileChooser.setCurrentDirectory(this.defaultDirectoryForSaveAs);
-            FileNameExtensionFilter filter = new FileNameExtensionFilter(
-                    localizationResources.getString("PDF_Files"), "pdf");
-            fileChooser.addChoosableFileFilter(filter);
-            fileChooser.setFileFilter(filter);
+    protected void saveAsPDF(File file) {
+        saveAsPDF(file, getWidth(), getHeight());
+    }
 
-            int option = fileChooser.showSaveDialog(this);
-            if (option == JFileChooser.APPROVE_OPTION) {
-                String filename = fileChooser.getSelectedFile().getPath();
-                if (isEnforceFileExtensions()) {
-                    if (!filename.endsWith(".pdf")) {
-                        filename = filename + ".pdf";
-                    }
-                }
-                file = new File(filename);
-                if (file.exists()) {
-                    String fileExists = localizationResources.getString(
-                            "FILE_EXISTS_CONFIRM_OVERWRITE");
-                    int response = JOptionPane.showConfirmDialog(this,
-                            fileExists,
-                            localizationResources.getString("Save_as_PDF"),
-                            JOptionPane.OK_CANCEL_OPTION);
-                    if (response == JOptionPane.CANCEL_OPTION) {
-                        file = null;
-                    }
-                }
-            }
-        }
-
-        if (file != null) {
-            writeAsPDF(file, getWidth(), getHeight());
-        }
+    /**
+     * Renders one vector page using OrsonPDF. One inch equals 72 points.
+     *
+     * @param file   output file, or null to open the file chooser
+     * @param width  positive page width in points
+     * @param height positive page height in points
+     * @throws IllegalArgumentException if either dimension is nonpositive
+     * @throws IllegalStateException    if OrsonPDF is unavailable
+     * @throws RuntimeException         if the PDF backend fails
+     */
+    public void saveAsPDF(File file, int width, int height) {
+        checkExportSize(width, height, false);
+        if (file == null) file = chooseExportFile("PDF");
+        if (file != null) writeAsPDF(file, width, height);
     }
 
     /**
@@ -2790,7 +2906,7 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
 
             JMenu saveSubMenu = new JMenu(localizationResources.getString("Save_as"));
 
-            // PNG - current res
+            // PNG export
             {
                 JMenuItem pngItem = new JMenuItem(localizationResources.getString(
                         "PNG..."));
@@ -2798,16 +2914,6 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
                 pngItem.addActionListener(this);
                 saveSubMenu.add(pngItem);
 
-            }
-
-            // PNG - screen res
-            {
-                final Dimension ss = Toolkit.getDefaultToolkit().getScreenSize();
-                final String pngName = "PNG (" + ss.width + "x" + ss.height + ") ...";
-                JMenuItem pngItem = new JMenuItem(pngName);
-                pngItem.setActionCommand(SAVE_AS_PNG_SIZE_COMMAND);
-                pngItem.addActionListener(this);
-                saveSubMenu.add(pngItem);
             }
             if (JChart.isJFreeSVGAvailable()) {
                 JMenuItem svgItem = new JMenuItem(localizationResources.getString(
@@ -3033,6 +3139,4 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
             this.chart.addChangeListener(this);
         }
     }
-
 }
-

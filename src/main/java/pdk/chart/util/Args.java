@@ -3,7 +3,7 @@ package pdk.chart.util;
 /**
  * A utility class for checking method arguments.
  */
-public class Args {
+public final class Args {
 
     /**
      * Throws an {@code IllegalArgumentException} if the supplied
@@ -86,7 +86,6 @@ public class Args {
      *
      * @param value the value.
      * @param name  the parameter name (for use in the exception message).
-     * @since 1.5.4
      */
     public static void requireFinite(double value, String name) {
         if (!Double.isFinite(value)) {

@@ -40,7 +40,7 @@ public final class ViolinDemo3 {
     public static CategoryViolinChart createChart() throws IOException {
         double[] bills = readBills();
 
-        var dataset = new DefaultViolinCategoryDataset<String, String>(ViolinCalculator.plotly());
+        var dataset = new DefaultViolinCategoryDataset<String, String>();
         dataset.add(bills, "total_bill", "total_bill");
 
         CategoryViolinChart chart = new CategoryViolinChart(dataset,
