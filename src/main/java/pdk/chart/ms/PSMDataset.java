@@ -34,6 +34,9 @@ public class PSMDataset extends AbstractDataset {
     }
 
     public void setPeptideDataset(PeptideDataset peptideDataset) {
+        if (this.peptideDataset == peptideDataset) {
+            return;
+        }
         this.peptideDataset = peptideDataset;
         notifyListeners(new DatasetChangeEvent(this, this));
     }
@@ -44,6 +47,9 @@ public class PSMDataset extends AbstractDataset {
      * @param spectrumDataset {@link SpectrumDataset}
      */
     public void setSpectrumDataset(SpectrumDataset spectrumDataset) {
+        if (this.spectrumDataset == spectrumDataset) {
+            return;
+        }
         this.spectrumDataset = spectrumDataset;
         notifyListeners(new DatasetChangeEvent(this, this));
     }

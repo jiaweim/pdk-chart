@@ -59,11 +59,6 @@ public interface ShowChart {
                 public void chartMouseMoved(ChartMouseEvent event) {}
             });
 
-            // Used to prevent stretching distortion
-            Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-            panel.setMaximumDrawHeight((int) screenSize.getHeight());
-            panel.setMaximumDrawWidth((int) screenSize.getWidth());
-
             panel.setPreferredSize(new Dimension(width, height));
             panel.setInitialDelay(200);
             frame.setContentPane(panel);

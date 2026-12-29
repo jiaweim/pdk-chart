@@ -1,206 +1,82 @@
 package pdk.chart.demo.pep;
 
-import pdk.chart.Chart;
-import pdk.chart.PSMChartV2;
-import pdk.chart.ms.*;
+import pdk.chart.PSMChart;
+import pdk.chart.demo.DemoPanel;
+import pdk.chart.ms.PeptideAnnotation;
+import pdk.chart.ms.PeptideDataset;
+import pdk.chart.ms.SeriesType;
+import pdk.chart.ms.SpectrumDataset;
+import pdk.chart.swing.ChartPanel;
+
+import javax.swing.*;
+import java.awt.*;
 
 /**
- *
+ * Displays annotated peaks and measured mass errors on a shared m/z axis.
  *
  * @author Jiawei Mao
  * @version 1.0.0
  * @since 03 Jul 2026, 11:04 AM
  */
-public class PSMDemo {
+public final class PSMDemo {
+    private PSMDemo() {}
 
-    private static SpectrumDataset createDataset() {
+    static SpectrumDataset createDataset() {
         SpectrumDataset dataset = new SpectrumDataset();
-        dataset.addSeries(SeriesType.mz,
+        dataset.addSeries(
+                SeriesType.mz,
                 new double[]{
-                        108.8904,
-                        108.8989,
-                        109.1423,
-                        110.2423,
-                        114.1308,
-                        117.1023,
-                        126.0916,
-                        130.0864,
-                        135.7945,
-                        153.6947,
-                        159.3061,
-                        178.2171,
-                        186.0856,
-                        211.1082,
-                        217.4034,
-                        228.9214,
-                        283.9395,
-                        297.1198,
-                        299.1709,
-                        314.1448,
-                        340.2496,
-                        368.1932,
-                        382.2067,
-                        385.2217,
-                        389.2206,
-                        395.2038,
-                        396.1847,
-                        398.2417,
-                        410.2011,
-                        427.2313,
-                        428.216,
-                        481.2777,
-                        498.3054,
-                        536.3236,
-                        539.2479,
-                        543.2471,
-                        545.3076,
-                        556.2755,
-                        637.3248,
-                        638.3091,
-                        692.4168,
-                        758.3186,
-                        763.4496,
-                        837.9556,
-                        839.3943,
-                        856.4341,
-                        866.4677,
-                        866.9691,
-                        871.423,
-                        921.4898,
-                        930.4941,
-                        930.9938,
-                        962.5176,
-                        970.4943,
-                        971.0331,
-                        971.517,
-                        979.5316,
-                        980.5255,
-                        1041.523,
-                        1080.532,
-                        1081.522,
-                        1179.605,
-                        1180.586,
-                        1250.641,
-                        1290.612,
-                        1305.72,
-                        1415.753,
-                        1433.363,
-                        1434.776,
-                        1547.868,
+                        108.8904, 108.8989, 109.1423, 110.2423, 114.1308,
+                        117.1023, 126.0916, 130.0864, 135.7945, 153.6947,
+                        159.3061, 178.2171, 186.0856, 211.1082, 217.4034,
+                        228.9214, 283.9395, 297.1198, 299.1709, 314.1448,
+                        340.2496, 368.1932, 382.2067, 385.2217, 389.2206,
+                        395.2038, 396.1847, 398.2417, 410.2011, 427.2313,
+                        428.216, 481.2777, 498.3054, 536.3236, 539.2479,
+                        543.2471, 545.3076, 556.2755, 637.3248, 638.3091,
+                        692.4168, 758.3186, 763.4496, 837.9556, 839.3943,
+                        856.4341, 866.4677, 866.9691, 871.423, 921.4898,
+                        930.4941, 930.9938, 962.5176, 970.4943, 971.0331,
+                        971.517, 979.5316, 980.5255, 1041.523, 1080.532,
+                        1081.522, 1179.605, 1180.586, 1250.641, 1290.612,
+                        1305.72, 1415.753, 1433.363, 1434.776, 1547.868,
                         1732.943
                 }, new double[]{
-                        28965.21,
-                        8937.908,
-                        4097.858,
-                        3818.061,
-                        4212.728,
-                        22802.75,
-                        9449.421,
-                        6899.435,
-                        4759.786,
-                        5695.327,
-                        5054.938,
-                        53549.16,
-                        8744.761,
-                        24633.79,
-                        5483.462,
-                        5852.076,
-                        6281.209,
-                        11717.5,
-                        23427.03,
-                        23951.6,
-                        6005.451,
-                        11423.48,
-                        7975.514,
-                        28080.61,
-                        9619.738,
-                        7733.466,
-                        10309.18,
-                        27206.47,
-                        44277.61,
-                        11438.2,
-                        9872.839,
-                        8834.677,
-                        32194.99,
-                        12867.98,
-                        24114.31,
-                        12966.37,
-                        7378.402,
-                        10571.57,
-                        10476.05,
-                        8463.272,
-                        9452.187,
-                        8837.067,
-                        13478.58,
-                        8308.741,
-                        11274.63,
-                        8058.063,
-                        150735.8,
-                        12108.55,
-                        25381.49,
-                        23175.88,
-                        65683.38,
-                        10277.26,
-                        46260.55,
-                        41894.57,
-                        106725.5,
-                        93123.02,
-                        37611.89,
-                        205187.3,
-                        12294.16,
-                        26808.9,
-                        14028.99,
-                        28642.09,
-                        9701.605,
-                        11528.85,
-                        7874.292,
-                        24402.94,
-                        22364.17,
-                        13167.73,
-                        10463.09,
-                        10858.71,
+                        28965.21, 8937.908, 4097.858, 3818.061, 4212.728,
+                        22802.75, 9449.421, 6899.435, 4759.786, 5695.327,
+                        5054.938, 53549.16, 8744.761, 24633.79, 5483.462,
+                        5852.076, 6281.209, 11717.5, 23427.03, 23951.6,
+                        6005.451, 11423.48, 7975.514, 28080.61, 9619.738,
+                        7733.466, 10309.18, 27206.47, 44277.61, 11438.2,
+                        9872.839, 8834.677, 32194.99, 12867.98, 24114.31,
+                        12966.37, 7378.402, 10571.57, 10476.05, 8463.272,
+                        9452.187, 8837.067, 13478.58, 8308.741, 11274.63,
+                        8058.063, 150735.8, 12108.55, 25381.49, 23175.88,
+                        65683.38, 10277.26, 46260.55, 41894.57, 106725.5,
+                        93123.02, 37611.89, 205187.3, 12294.16, 26808.9,
+                        14028.99, 28642.09, 9701.605, 11528.85, 7874.292,
+                        24402.94, 22364.17, 13167.73, 10463.09, 10858.71,
                         10689.76
                 });
-        dataset.addSeries(SeriesType.p, new double[]{980.0314},
-                new double[]{1094222}, new double[]{0.48774384583663}, new String[]{"[M]²⁺"});
-        dataset.addSeries(SeriesType.b,
+        dataset.addSeries(
+                SeriesType.p,
+                new double[]{980.0314},
+                new double[]{1094222},
+                new double[]{0.48774384583663},
+                new String[]{"[M]²⁺"});
+        dataset.addSeries(
+                SeriesType.b,
                 new double[]{
-                        228.1341,
-                        285.1545,
-                        342.1753,
-                        413.2128,
-                        526.2987,
-                        655.34,
-                        712.8742,
-                        770.3787,
-                        857.414,
-                        985.4645,
-                        1098.542,
-                        1197.613,
-                        1268.649,
-                        1325.671,
-                        1424.735,
-                        1495.793,
-                        1642.826
+                        228.1341, 285.1545, 342.1753, 413.2128, 526.2987,
+                        655.34, 712.8742, 770.3787, 857.414, 985.4645,
+                        1098.542, 1197.613, 1268.649, 1325.671, 1424.735,
+                        1495.793, 1642.826
                 },
                 new double[]{
-                        112008.6,
-                        43334.66,
-                        8376.556,
-                        62263.06,
-                        67977.81,
-                        72482.51,
-                        8750.058,
-                        56773.65,
-                        13201.99,
-                        51972.33,
-                        83754.65,
-                        131718.9,
-                        69352.54,
-                        23037.11,
-                        64890.68,
-                        30063.89,
-                        9145.891
+                        112008.6, 43334.66, 8376.556, 62263.06, 67977.81,
+                        72482.51, 8750.058, 56773.65, 13201.99, 51972.33,
+                        83754.65, 131718.9, 69352.54, 23037.11, 64890.68,
+                        30063.89, 9145.891
                 },
                 new double[]{
                         -0.735910876,
@@ -322,7 +198,7 @@ public class PSMDemo {
         return dataset;
     }
 
-    private static PeptideDataset createPeptideDataset() {
+    static PeptideDataset createPeptideDataset() {
         PeptideDataset dataset = new PeptideDataset();
         String pep = "VQGGALEDSQLVAGVAFKK";
         char[] charArray = pep.toCharArray();
@@ -368,11 +244,35 @@ public class PSMDemo {
         return dataset;
     }
 
-    static void main() {
-        SpectrumDataset spectrumDataset = createDataset();
-        PeptideDataset peptideDataset = createPeptideDataset();
+    /**
+     * Creates an annotated spectrum with a checkbox below the chart.
+     * Toggling it preserves the spectrum, mass errors and axis settings.
+     *
+     * @return the interactive demo panel
+     */
+    public static JPanel createDemoPanel() {
+        var chart = new PSMChart(createPeptideDataset(), createDataset());
+        var chartPanel = new ChartPanel(chart);
+        chartPanel.setPreferredSize(new Dimension(1080, 600));
 
-        Chart chart = new PSMChartV2(new PSMDataset(peptideDataset, spectrumDataset), ToleranceType.ppm(20));
-        chart.show();
+        var showErrors = new JCheckBox("Show Mass Error Plot", chart.isMassErrorVisible());
+        showErrors.addItemListener(e -> chart.setMassErrorVisible(showErrors.isSelected()));
+
+        var panel = new DemoPanel(new BorderLayout());
+        panel.addChart(chart);
+        panel.add(chartPanel, BorderLayout.CENTER);
+        panel.add(showErrors, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    static void main() {
+        SwingUtilities.invokeLater(() -> {
+            var frame = new JFrame("Peptide-Spectrum Match");
+            frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+            frame.setContentPane(createDemoPanel());
+            frame.pack();
+            frame.setLocationRelativeTo(null);
+            frame.setVisible(true);
+        });
     }
 }

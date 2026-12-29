@@ -22,7 +22,9 @@ import java.util.*;
 import java.util.List;
 
 /**
- * Plot for spectrum.
+ * Displays a spectrum with an optional annotated peptide sequence.
+ * Each repaint reduces residue spacing before scaling the peptide uniformly.
+ * If the peptide becomes unreadable, the spectrum reclaims its space.
  *
  * @author Jiawei Mao
  * @version 1.0.0
@@ -31,6 +33,28 @@ import java.util.List;
 public class PSMPlot extends XYPlot<SeriesType> {
 
     private PeptideDataset peptideDataset;
+
+    /**
+     * Lower limit for automatic spacing reduction, in Java2D units.
+     */
+    private static final double MINIMUM_RESIDUE_SPACING = 4.0;
+
+    /**
+     * The minimum scale factor for rendering a peptide.
+     * The peptide is hidden if a smaller scale factor is required.
+     */
+    private static final double MINIMUM_PEPTIDE_SCALE = 0.6;
+
+    /**
+     * The horizontal padding on each side of the peptide, in Java2D units.
+     */
+    private static final double PEPTIDE_HORIZONTAL_PADDING = 5.0;
+
+    /**
+     * The minimum height reserved for the spectrum when the peptide
+     * is visible, in Java2D units.
+     */
+    private static final double MINIMUM_SPECTRUM_HEIGHT = 80.0;
 
     /**
      * Default font for amino acid residues.
@@ -88,7 +112,7 @@ public class PSMPlot extends XYPlot<SeriesType> {
 
     private double peptideHeight = 100;
 
-    private final PeakRenderer renderer = new PeakRenderer();
+    private final PeakRenderer peakRenderer_ = new PeakRenderer();
 
     public PSMPlot() {
         super();
@@ -99,22 +123,22 @@ public class PSMPlot extends XYPlot<SeriesType> {
 
         setDomainAxis(xAxis);
         setRangeAxis(yAxis);
-        setRenderer(renderer);
+        setRenderer(peakRenderer_);
 
         setDomainGridlinesVisible(false);
         setRangeGridlinesVisible(false);
 
-        renderer.setDefaultItemLabelGenerator((dataset, series, item) -> {
+        peakRenderer_.setDefaultItemLabelGenerator((dataset, series, item) -> {
             SpectrumDataset seriesDataset = (SpectrumDataset) dataset;
             SeriesType seriesKey = seriesDataset.getSeriesKey(series);
             String[] labels = seriesDataset.getLabels(seriesKey);
-            if (labels == null || labels.length == 0) {
+            if (labels == null || item < 0 || item >= labels.length) {
                 return "";
             }
             return labels[item];
         });
-        renderer.setDefaultItemLabelsVisible(true);
-        renderer.setDefaultItemLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+        peakRenderer_.setDefaultItemLabelsVisible(true);
+        peakRenderer_.setDefaultItemLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
     }
 
     public double getPeptideHeight() {
@@ -343,10 +367,10 @@ public class PSMPlot extends XYPlot<SeriesType> {
 
         for (int i = 0; i < spectrumDataset.getSeriesCount(); i++) {
             SeriesType seriesKey = spectrumDataset.getSeriesKey(i);
-            renderer.setSeriesShape(i, new Ellipse2D.Double(-0.5, 0.5, 1, 1)); // without ending shape
-            renderer.setSeriesPaint(i, seriesKey.getColor());
-            renderer.setSeriesStroke(i, new BasicStroke(seriesKey.getStokeWidth()));
-            renderer.setSeriesItemLabelPaint(i, seriesKey.getColor());
+            peakRenderer_.setSeriesShape(i, new Ellipse2D.Double(-0.5, 0.5, 1, 1), false); // without ending shape
+            peakRenderer_.setSeriesPaint(i, seriesKey.getColor(), false);
+            peakRenderer_.setSeriesStroke(i, new BasicStroke(seriesKey.getStokeWidth()), false);
+            peakRenderer_.setSeriesItemLabelPaint(i, seriesKey.getColor(), true);
         }
     }
 
@@ -360,7 +384,7 @@ public class PSMPlot extends XYPlot<SeriesType> {
     }
 
     public void setSeriesPaint(int series, Paint paint) {
-        renderer.setSeriesPaint(series, paint);
+        peakRenderer_.setSeriesPaint(series, paint);
     }
 
     /**
@@ -404,20 +428,23 @@ public class PSMPlot extends XYPlot<SeriesType> {
                 dataArea.getHeight()
         );
 
-        if (peptideHeight > 0 && peptideDataset != null) {
+        double peptideScale = calculatePeptideScale(g2, dataArea);
+
+        if (peptideScale > 0) {
             Rectangle2D peptideArea = new Rectangle2D.Double(
                     dataArea.getX(),
                     dataArea.getY(),
                     dataArea.getWidth(),
                     peptideHeight
             );
-            drawPeptide(g2, peptideArea);
+
+            drawPeptide(g2, peptideArea, peptideScale);
 
             dataArea.setRect(
                     dataArea.getX(),
                     dataArea.getY() + peptideHeight,
                     dataArea.getWidth(),
-                    Math.max(1, dataArea.getHeight() - peptideHeight)
+                    dataArea.getHeight() - peptideHeight
             );
         }
 
@@ -652,159 +679,304 @@ public class PSMPlot extends XYPlot<SeriesType> {
         drawOutline(g2, outline);
     }
 
-    protected void drawPeptide(Graphics2D g2, Rectangle2D plotArea) {
-        if (this.peptideDataset.isEmpty()) {
+    /**
+     * Returns the maximum character width among the amino acid
+     * residues in the current peptide.
+     *
+     * @param metrics the font metrics for amino acid residues
+     * @return the maximum residue width, in Java2D units
+     */
+    private int calculateAminoAcidWidth(FontMetrics metrics) {
+        int width = 0;
+        for (char aa : peptideDataset.getValue()) {
+            width = Math.max(width, metrics.charWidth(aa));
+        }
+        return width;
+    }
+
+    /**
+     * Returns the widest annotation label in unscaled Java2D units.
+     *
+     * @param g2 the graphics context
+     * @return the maximum width, or zero for an unannotated peptide
+     */
+    private int maximumLabelWidth(Graphics2D g2) {
+        FontMetrics metrics = g2.getFontMetrics(labelFont);
+        int width = 0;
+        for (PeptideAnnotation annotation : peptideDataset.getAnnotations()) {
+            width = Math.max(width, metrics.stringWidth(annotation.getLabel()));
+        }
+        return width;
+    }
+
+    /**
+     * Chooses the largest gap that fits before applying uniform scaling.
+     * Respects explicitly configured gaps below the automatic minimum.
+     * Allows room for adjacent labels where the configured gap permits it.
+     *
+     * @param width      the width after removing horizontal padding
+     * @param aaWidth    the widest residue
+     * @param labelWidth the widest fragment label
+     * @return the unscaled gap for this draw operation
+     */
+    private double effectiveSpacing(double width, int aaWidth, int labelWidth) {
+        int count = peptideDataset.size();
+        double preferred = Math.max(0.0, aminoAcidSpacing);
+        double minimum = Math.max(MINIMUM_RESIDUE_SPACING,
+                labelWidth + 2.0 - aaWidth);
+        double fit = width / count - aaWidth;
+        return Math.min(preferred, Math.max(minimum, fit));
+    }
+
+    /**
+     * Calculates the uniform scale factor required to fit the peptide
+     * and its fragment ion annotations within the available area.
+     * <p>
+     * The peptide is never enlarged beyond its natural size. A scale
+     * factor of zero indicates that the peptide should be hidden and
+     * its layout space made available to the spectrum.
+     *
+     * @param g2   the graphics context
+     * @param area the available area for the peptide and spectrum
+     * @return a scale factor between {@code 0.0} and {@code 1.0}
+     */
+    private double calculatePeptideScale(Graphics2D g2, Rectangle2D area) {
+
+        if (peptideDataset == null || peptideDataset.isEmpty()
+                || peptideHeight <= 0 || area.isEmpty()) {
+            return 0.0;
+        }
+
+        // Ensure that sufficient space remains for the spectrum.
+        if (area.getHeight() < peptideHeight + MINIMUM_SPECTRUM_HEIGHT) {
+            return 0.0;
+        }
+
+        double availableWidth = area.getWidth()
+                - 2 * PEPTIDE_HORIZONTAL_PADDING;
+
+        if (availableWidth <= 0) {
+            return 0.0;
+        }
+
+        // Calculate the natural width of the peptide.
+        FontMetrics aaMetrics = g2.getFontMetrics(aminoAcidFont);
+        int aaWidth = calculateAminoAcidWidth(aaMetrics);
+
+        int maxLabelWidth = maximumLabelWidth(g2);
+        double cellWidth = aaWidth + effectiveSpacing(availableWidth, aaWidth, maxLabelWidth);
+        double requiredWidth = peptideDataset.size() * cellWidth;
+
+        // Calculate the natural height of the peptide.
+        double requiredHeight = aaMetrics.getAscent()
+                + aaMetrics.getDescent();
+
+        List<PeptideAnnotation> annotations =
+                peptideDataset.getAnnotations();
+
+        if (!annotations.isEmpty()) {
+            FontMetrics labelMetrics = g2.getFontMetrics(labelFont);
+
+            // Allow for labels extending beyond the terminal residues.
+            requiredWidth += Math.max(0.0, maxLabelWidth - cellWidth);
+
+            // Reserve space for annotations above and below the sequence.
+            requiredHeight += 2.0 * (aminoAcidAnnotationLineGap
+                    + labelLineSpacing
+                    + labelMetrics.getAscent()
+                    + labelMetrics.getDescent());
+        }
+
+        if (requiredWidth <= 0 || requiredHeight <= 0) {
+            return 0.0;
+        }
+
+        double scaleX = availableWidth / requiredWidth;
+        double scaleY = peptideHeight / requiredHeight;
+
+        double scale = Math.min(1.0, Math.min(scaleX, scaleY));
+
+        return scale >= MINIMUM_PEPTIDE_SCALE ? scale : 0.0;
+    }
+
+    /**
+     * Draws the peptide sequence and its fragment ion annotations
+     * within the specified area.
+     * <p>
+     * The peptide is centered horizontally and vertically. The specified
+     * uniform scale factor is applied to amino acid residues, fragment
+     * ion labels and annotation lines while preserving their aspect ratios.
+     * <p>
+     * Rendering is clipped to the specified area. The original graphics
+     * context and the configured fonts and spacing remain unchanged.
+     *
+     * @param g2       the graphics context
+     * @param plotArea the area allocated for the peptide
+     * @param scale    the uniform scale factor in the range
+     *                 {@code (0.0, 1.0]}
+     */
+    protected void drawPeptide(Graphics2D g2, Rectangle2D plotArea,
+            double scale) {
+
+        if (scale <= 0 || plotArea.isEmpty()) {
             return;
         }
 
-        // Save original settings
-        Paint originalPaint = g2.getPaint();
-        Stroke originalStroke = g2.getStroke();
-        Font originalFont = g2.getFont();
+        g2 = (Graphics2D) g2.create();
 
-        // 1. draw amino acid letters
-        g2.setFont(aminoAcidFont);
-        g2.setPaint(aminoAcidPaint);
+        try {
+            g2.clip(plotArea);
 
-        FontMetrics metrics = g2.getFontMetrics();
-        int aaWidth = metrics.stringWidth("M");
-        int aaDescent = metrics.getDescent();
-        int aaHeight = metrics.getAscent() + aaDescent; // without leading
+            // 1. draw amino acid letters
+            g2.setFont(aminoAcidFont);
+            g2.setPaint(aminoAcidPaint);
 
-        // Font height from top to bottom: Leading+Ascent+Descent
-        //  The y coordinate in drawString represents the baseline, which lies between Ascent and Descent.
-        // ascent: the distance from the baseline upward to the top of most characters. Top-Y of text = baseline-Y − ascent
-        // descent: the distance extending downward from the baseline to the bottom of character descenders
-        // Bottom Y of text = baseline Y + descent
-        double aaAndSpacing = aminoAcidSpacing + aaWidth;
+            FontMetrics metrics = g2.getFontMetrics();
+            int aaWidth = calculateAminoAcidWidth(metrics);
+            double spacing = effectiveSpacing(plotArea.getWidth()
+                    - 2 * PEPTIDE_HORIZONTAL_PADDING, aaWidth, maximumLabelWidth(g2));
+            int aaDescent = metrics.getDescent();
+            int aaHeight = metrics.getAscent() + aaDescent; // without leading
 
-        int length = peptideDataset.size();
-        double totalWidth = length * aaAndSpacing;
-        double halfSpacing = aminoAcidSpacing * 0.5;
-        double halfAAAndSpacing = aaAndSpacing * 0.5;
+            // Font height from top to bottom: Leading+Ascent+Descent
+            //  The y coordinate in drawString represents the baseline, which lies between Ascent and Descent.
+            // ascent: the distance from the baseline upward to the top of most characters. Top-Y of text = baseline-Y − ascent
+            // descent: the distance extending downward from the baseline to the bottom of character descenders
+            // Bottom Y of text = baseline Y + descent
+            double aaAndSpacing = spacing + aaWidth;
 
-        double startX = plotArea.getCenterX() - totalWidth / 2;
-        double endX = plotArea.getCenterX() + totalWidth / 2;
-        double centerY = plotArea.getCenterY();
+            int length = peptideDataset.size();
+            double totalWidth = length * aaAndSpacing;
+            double halfSpacing = spacing * 0.5;
+            double halfAAAndSpacing = aaAndSpacing * 0.5;
 
-        // 文本垂直居中时，底部位置为 centerY+aaHeight/2，而 baseline 比底部高 descent,因此位置为 centerY+aaHeight/2-descent
-        float aaY = (float) (centerY + aaHeight / 2.0 - aaDescent);
-        char[] value = peptideDataset.getValue();
-        boolean[] marked = peptideDataset.getMarked();
-        // first round.
-        for (int i = 0; i < length; i++) {
-            if (!marked[i]) {
-                String letter = String.valueOf(value[i]);
-
-                double centerX = startX + halfAAAndSpacing + i * aaAndSpacing;
-                float textX = (float) (centerX - metrics.stringWidth(letter) / 2.0); // Horizontally centered
-                g2.drawString(letter, textX, aaY); // textX
+            double startX = plotArea.getCenterX() - totalWidth / 2;
+            double endX = plotArea.getCenterX() + totalWidth / 2;
+            double centerY = plotArea.getCenterY();
+            FontMetrics labelMetrics = g2.getFontMetrics(labelFont);
+            if (scale < 1.0) {
+                double cx = plotArea.getCenterX();
+                g2.translate(cx, centerY);
+                g2.scale(scale, scale);
+                g2.translate(-cx, -centerY);
             }
-        }
-        // second round.
-        g2.setPaint(markAminoAcidPaint);
-        for (int i = 0; i < length; i++) {
-            if (marked[i]) {
-                String letter = String.valueOf(value[i]);
 
-                double centerX = startX + halfAAAndSpacing + i * aaAndSpacing;
-                float textX = (float) (centerX - metrics.stringWidth(letter) / 2.0); // Horizontally centered
-                g2.drawString(letter, textX, aaY); // textX
+            // 文本垂直居中时，底部位置为 centerY+aaHeight/2，而 baseline 比底部高 descent,因此位置为 centerY+aaHeight/2-descent
+            float aaY = (float) (centerY + aaHeight / 2.0 - aaDescent);
+            char[] value = peptideDataset.getValue();
+            boolean[] marked = peptideDataset.getMarked();
+            // first round.
+            for (int i = 0; i < length; i++) {
+                if (!marked[i]) {
+                    String letter = String.valueOf(value[i]);
+
+                    double centerX = startX + halfAAAndSpacing + i * aaAndSpacing;
+                    float textX = (float) (centerX - metrics.stringWidth(letter) / 2.0); // Horizontally centered
+                    g2.drawString(letter, textX, aaY); // textX
+                }
             }
-        }
+            // second round.
+            g2.setPaint(markAminoAcidPaint);
+            for (int i = 0; i < length; i++) {
+                if (marked[i]) {
+                    String letter = String.valueOf(value[i]);
 
-        // 2. draw annotations
-        List<PeptideAnnotation> annotations = peptideDataset.getAnnotations();
-        if (!annotations.isEmpty()) {
-            g2.setFont(labelFont);
-            g2.setStroke(annotationLineStroke);
-            metrics = g2.getFontMetrics();
-            // 这里忽略线段宽度
-            float offset = (float) (aaHeight / 2.0 + aminoAcidAnnotationLineGap + labelLineSpacing);
-
-            List<PeptideAnnotation> nAnnotations = new ArrayList<>();
-            List<PeptideAnnotation> cAnnotations = new ArrayList<>();
-            for (PeptideAnnotation annotation : annotations) {
-                if (annotation.isNTerminal()) {
-                    nAnnotations.add(annotation);
-                } else {
-                    cAnnotations.add(annotation);
+                    double centerX = startX + halfAAAndSpacing + i * aaAndSpacing;
+                    float textX = (float) (centerX - metrics.stringWidth(letter) / 2.0); // Horizontally centered
+                    g2.drawString(letter, textX, aaY); // textX
                 }
             }
 
-            HashSet<Integer> visited = new HashSet<>();
-            // N 端注释残基上面
-            if (!nAnnotations.isEmpty()) {
-                // 文本底部在 centerY-offset，baseline 往上 descent
-                float labelY = (float) (centerY - offset - metrics.getDescent()); // baseline for the text,
+            // 2. draw annotations
+            List<PeptideAnnotation> annotations = peptideDataset.getAnnotations();
+            if (!annotations.isEmpty()) {
+                g2.setFont(labelFont);
+                g2.setStroke(annotationLineStroke);
+                metrics = labelMetrics;
+                // 这里忽略线段宽度
+                float offset = (float) (aaHeight / 2.0 + aminoAcidAnnotationLineGap + labelLineSpacing);
 
-                int[] xPoints = new int[3];
-                int[] yPoints = new int[3];
-                yPoints[0] = (int) centerY;
-                yPoints[1] = (int) (centerY - aaHeight / 2.0 - aminoAcidAnnotationLineGap);
-                yPoints[2] = yPoints[1];
-
-                for (PeptideAnnotation annotation : nAnnotations) {
-                    int fragSize = annotation.getSize();
-                    if (!visited.add(fragSize)) {
-                        continue;
+                List<PeptideAnnotation> nAnnotations = new ArrayList<>();
+                List<PeptideAnnotation> cAnnotations = new ArrayList<>();
+                for (PeptideAnnotation annotation : annotations) {
+                    if (annotation.isNTerminal()) {
+                        nAnnotations.add(annotation);
+                    } else {
+                        cAnnotations.add(annotation);
                     }
-
-                    SeriesType seriesType = annotation.getSeriesType();
-                    g2.setPaint(seriesType.getColor());
-
-                    String label = annotation.getLabel();
-                    int labelWidth = metrics.stringWidth(label);
-
-                    float labelX = (float) (endX - (fragSize - 1) * aaAndSpacing - halfAAAndSpacing - labelWidth / 2.0);
-                    // draw label
-                    g2.drawString(label, labelX, labelY);
-
-                    // draw annotation line
-                    xPoints[0] = (int) (endX - fragSize * aaAndSpacing);
-                    xPoints[1] = xPoints[0];
-                    xPoints[2] = xPoints[0] + aaWidth + (int) halfSpacing;
-                    g2.drawPolyline(xPoints, yPoints, 3);
                 }
-            }
-            visited.clear();
-            if (!cAnnotations.isEmpty()) {
-                // 文本顶部在 centerY+offset，文本 baseline 需要加 ascent
-                float labelY = (float) (centerY + offset + metrics.getAscent());
 
-                int[] xPoints = new int[3];
-                int[] yPoints = new int[3];
-                yPoints[0] = (int) centerY;
-                yPoints[1] = (int) (centerY + aaHeight / 2.0 + aminoAcidAnnotationLineGap);
-                yPoints[2] = yPoints[1];
+                HashSet<Integer> visited = new HashSet<>();
+                // N 端注释残基上面
+                if (!nAnnotations.isEmpty()) {
+                    // 文本底部在 centerY-offset，baseline 往上 descent
+                    float labelY = (float) (centerY - offset - metrics.getDescent()); // baseline for the text,
 
-                for (PeptideAnnotation annotation : cAnnotations) {
-                    int fragSize = annotation.getSize();
-                    if (!visited.add(fragSize)) {
-                        continue;
+                    int[] xPoints = new int[3];
+                    int[] yPoints = new int[3];
+                    yPoints[0] = (int) centerY;
+                    yPoints[1] = (int) (centerY - aaHeight / 2.0 - aminoAcidAnnotationLineGap);
+                    yPoints[2] = yPoints[1];
+
+                    for (PeptideAnnotation annotation : nAnnotations) {
+                        int fragSize = annotation.getSize();
+                        if (!visited.add(fragSize)) {
+                            continue;
+                        }
+
+                        SeriesType seriesType = annotation.getSeriesType();
+                        g2.setPaint(seriesType.getColor());
+
+                        String label = annotation.getLabel();
+                        int labelWidth = metrics.stringWidth(label);
+
+                        float labelX = (float) (endX - (fragSize - 1) * aaAndSpacing - halfAAAndSpacing - labelWidth / 2.0);
+                        // draw label
+                        g2.drawString(label, labelX, labelY);
+
+                        // draw annotation line
+                        xPoints[0] = (int) (endX - fragSize * aaAndSpacing);
+                        xPoints[1] = xPoints[0];
+                        xPoints[2] = xPoints[0] + aaWidth + (int) halfSpacing;
+                        g2.drawPolyline(xPoints, yPoints, 3);
                     }
+                }
+                visited.clear();
+                if (!cAnnotations.isEmpty()) {
+                    // 文本顶部在 centerY+offset，文本 baseline 需要加 ascent
+                    float labelY = (float) (centerY + offset + metrics.getAscent());
 
-                    g2.setPaint(annotation.getSeriesType().getColor());
+                    int[] xPoints = new int[3];
+                    int[] yPoints = new int[3];
+                    yPoints[0] = (int) centerY;
+                    yPoints[1] = (int) (centerY + aaHeight / 2.0 + aminoAcidAnnotationLineGap);
+                    yPoints[2] = yPoints[1];
 
-                    String label = annotation.getLabel();
-                    int labelWidth = metrics.stringWidth(label);
+                    for (PeptideAnnotation annotation : cAnnotations) {
+                        int fragSize = annotation.getSize();
+                        if (!visited.add(fragSize)) {
+                            continue;
+                        }
 
-                    // draw label
-                    float labelX = (float) (startX + (fragSize - 1) * aaAndSpacing + halfAAAndSpacing - labelWidth / 2.0);
-                    g2.drawString(label, labelX, labelY);
+                        g2.setPaint(annotation.getSeriesType().getColor());
 
-                    // draw line
-                    xPoints[0] = (int) (startX + fragSize * aaAndSpacing);
-                    xPoints[1] = xPoints[0];
-                    xPoints[2] = (int) (xPoints[0] - aaWidth - halfSpacing);
-                    g2.drawPolyline(xPoints, yPoints, 3);
+                        String label = annotation.getLabel();
+                        int labelWidth = metrics.stringWidth(label);
+
+                        // draw label
+                        float labelX = (float) (startX + (fragSize - 1) * aaAndSpacing + halfAAAndSpacing - labelWidth / 2.0);
+                        g2.drawString(label, labelX, labelY);
+
+                        // draw line
+                        xPoints[0] = (int) (startX + fragSize * aaAndSpacing);
+                        xPoints[1] = xPoints[0];
+                        xPoints[2] = (int) (xPoints[0] - aaWidth - halfSpacing);
+                        g2.drawPolyline(xPoints, yPoints, 3);
+                    }
                 }
             }
+        } finally {
+            g2.dispose();
         }
-
-        // restore settings
-        g2.setPaint(originalPaint);
-        g2.setStroke(originalStroke);
-        g2.setFont(originalFont);
     }
 }

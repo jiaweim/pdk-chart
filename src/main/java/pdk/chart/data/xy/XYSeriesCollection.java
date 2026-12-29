@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import static java.util.Objects.requireNonNull;
+
 /**
  * Represents a collection of {@link XYSeries} objects that can be used as a
  * dataset.
@@ -94,7 +96,7 @@ public class XYSeriesCollection<S extends Comparable<S>>
      *                                  not unique within the dataset.
      */
     public void addSeries(XYSeries<S> series) {
-        Objects.requireNonNull(series, "series");
+        requireNonNull(series, "series");
         if (getSeriesIndex(series.getKey()) >= 0) {
             throw new IllegalArgumentException(
                     "This dataset already contains a series with the key "
@@ -126,7 +128,7 @@ public class XYSeriesCollection<S extends Comparable<S>>
      * @param series the series ({@code null} not permitted).
      */
     public void removeSeries(XYSeries<S> series) {
-        Objects.requireNonNull(series, "series");
+        requireNonNull(series, "series");
         if (this.data.contains(series)) {
             series.removeChangeListener(this);
             this.data.remove(series);

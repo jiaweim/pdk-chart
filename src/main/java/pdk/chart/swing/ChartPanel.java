@@ -73,24 +73,28 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
     public static final int DEFAULT_HEIGHT = 768;
 
     /**
-     * The default limit below which chart scaling kicks in.
+     * The default minimum logical drawing width.
+     * A value of one disables downscaling for positive drawing widths.
      */
-    public static final int DEFAULT_MINIMUM_DRAW_WIDTH = 300;
+    public static final int DEFAULT_MINIMUM_DRAW_WIDTH = 1;
 
     /**
-     * The default limit below which chart scaling kicks in.
+     * The default minimum logical drawing height.
+     * A value of one disables downscaling for positive drawing heights.
      */
-    public static final int DEFAULT_MINIMUM_DRAW_HEIGHT = 200;
+    public static final int DEFAULT_MINIMUM_DRAW_HEIGHT = 1;
 
     /**
-     * The default limit above which chart scaling kicks in.
+     * The default maximum logical drawing width.
+     * The chart is laid out at the available width by default.
      */
-    public static final int DEFAULT_MAXIMUM_DRAW_WIDTH = 1024;
+    public static final int DEFAULT_MAXIMUM_DRAW_WIDTH = Integer.MAX_VALUE;
 
     /**
-     * The default limit above which chart scaling kicks in.
+     * The default maximum logical drawing height.
+     * The chart is laid out at the available height by default.
      */
-    public static final int DEFAULT_MAXIMUM_DRAW_HEIGHT = 768;
+    public static final int DEFAULT_MAXIMUM_DRAW_HEIGHT = Integer.MAX_VALUE;
 
     /**
      * Properties action command.
@@ -1418,6 +1422,11 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
         Rectangle2D available = new Rectangle2D.Double(insets.left, insets.top,
                 size.getWidth() - insets.left - insets.right,
                 size.getHeight() - insets.top - insets.bottom);
+
+        if (available.isEmpty()) {
+            g2.dispose();
+            return;
+        }
 
         // work out if scaling is required...
         boolean scale = false;

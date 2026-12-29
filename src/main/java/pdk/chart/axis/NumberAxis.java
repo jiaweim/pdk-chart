@@ -15,13 +15,19 @@ import java.awt.*;
 import java.awt.font.FontRenderContext;
 import java.awt.font.LineMetrics;
 import java.awt.geom.Rectangle2D;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.Serial;
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.AttributedString;
 import java.text.DecimalFormat;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.DoubleFunction;
 
 /**
  * An axis for displaying numerical data.
@@ -33,6 +39,10 @@ import java.util.Objects;
  * <p>
  * The {@code NumberAxis} class has a mechanism for automatically
  * selecting a tick unit that is appropriate for the current axis range.
+ * Tick label formatting defaults to {@link NumberFormatMode#STANDARD}.
+ * In {@link NumberFormatMode#AUTO} the current visible range selects the
+ * notation on each refresh, including after zoom and dataset changes.
+ * A non-null format override always takes precedence.
  */
 public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
 
@@ -91,6 +101,31 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * The override number format.
      */
     private NumberFormat numberFormatOverride;
+
+    /**
+     * Default inclusive small-value exponent in automatic mode.
+     */
+    public static final int DEFAULT_LOWER_EXPONENT = -4;
+
+    /**
+     * Default inclusive large-value exponent in automatic mode.
+     */
+    public static final int DEFAULT_UPPER_EXPONENT = 5;
+
+    /**
+     * Policy used when no number format override is installed.
+     */
+    private NumberFormatMode numberFormatMode = NumberFormatMode.STANDARD;
+
+    /**
+     * Inclusive lower exponent threshold.
+     */
+    private int lowerExponent = DEFAULT_LOWER_EXPONENT;
+
+    /**
+     * Inclusive upper exponent threshold.
+     */
+    private int upperExponent = DEFAULT_UPPER_EXPONENT;
 
     /**
      * An optional band for marking regions on the axis.
@@ -254,6 +289,157 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
         }
         if (notify) {
             notifyListeners(new AxisChangeEvent(this));
+        }
+    }
+
+    /**
+     * Returns the configured policy, including when a format override is active.
+     *
+     * @return the non-null number format mode
+     */
+    public NumberFormatMode getNumberFormatMode() {
+        return numberFormatMode;
+    }
+
+    /**
+     * Changes the major tick label policy and notifies listeners on change.
+     * This does not clear an existing {@link #setNumberFormatOverride(NumberFormat) override}.
+     *
+     * @param mode new policy
+     * @throws NullPointerException if mode is null
+     */
+    public void setNumberFormatMode(NumberFormatMode mode) {
+        Objects.requireNonNull(mode, "mode");
+        if (numberFormatMode != mode) {
+            numberFormatMode = mode;
+            notifyListeners(new AxisChangeEvent(this));
+        }
+    }
+
+    /**
+     * Selects the tick label policy.
+     *
+     * @param mode new policy
+     * @return this axis
+     * @throws NullPointerException if mode is null
+     */
+    public NumberAxis withNumberFormatMode(NumberFormatMode mode) {
+        setNumberFormatMode(mode);
+        return this;
+    }
+
+    /**
+     * Returns the lower inclusive exponent limit for automatic notation.
+     *
+     * @return the lower limit, initially -4
+     */
+    public int getLowerExponent() {
+        return lowerExponent;
+    }
+
+    /**
+     * Returns the upper inclusive exponent limit for automatic notation.
+     *
+     * @return the upper limit, initially 5
+     */
+    public int getUpperExponent() {
+        return upperExponent;
+    }
+
+    /**
+     * Sets both automatic thresholds in a single change event. Let M be the
+     * larger absolute endpoint of the visible range. If M is positive and
+     * finite, its exponent is floor(log10(M)). Scientific notation applies
+     * for exponents at or below lower, or at or above upper.
+     * For example, (-4, 5) selects scientific notation for positive M
+     * below 0.001 or at least 100000. The setting survives mode changes.
+     *
+     * @param lower inclusive low exponent
+     * @param upper inclusive high exponent
+     * @throws IllegalArgumentException if lower is not less than upper
+     */
+    public void setExponentLimits(int lower, int upper) {
+        if (lower >= upper) {
+            throw new IllegalArgumentException("Expected lower exponent < upper exponent");
+        }
+        if (lowerExponent != lower || upperExponent != upper) {
+            lowerExponent = lower;
+            upperExponent = upper;
+            notifyListeners(new AxisChangeEvent(this));
+        }
+    }
+
+    /**
+     * Configures automatic scientific notation thresholds.
+     *
+     * @param lower inclusive low exponent
+     * @param upper inclusive high exponent
+     * @return this axis
+     * @throws IllegalArgumentException if lower is not less than upper
+     * @see #setExponentLimits(int, int)
+     */
+    public NumberAxis withExponentLimits(int lower, int upper) {
+        setExponentLimits(lower, upper);
+        return this;
+    }
+
+    /**
+     * Uses the decimal representation to avoid log10 rounding at powers of ten.
+     */
+    private boolean useScientificNotation() {
+        if (numberFormatMode == NumberFormatMode.SCIENTIFIC) return true;
+        double magnitude = Math.max(Math.abs(getLowerBound()), Math.abs(getUpperBound()));
+        if (magnitude == 0.0 || !Double.isFinite(magnitude)) return false;
+        BigDecimal decimal = BigDecimal.valueOf(magnitude);
+        int exponent = decimal.precision() - decimal.scale() - 1;
+        return exponent <= lowerExponent || exponent >= upperExponent;
+    }
+
+    /**
+     * Creates one formatter per tick pass. Rounding to the decimal place
+     * of the step suppresses arithmetic noise from tick generation, while
+     * preserving fractional steps such as 0.025 and close ticks at high zoom.
+     */
+    private DoubleFunction<String> tickFormatter(TickUnit unit) {
+        NumberFormat override = getNumberFormatOverride();
+        if (override != null) return override::format;
+        double step = unit.getSize();
+        if (numberFormatMode == NumberFormatMode.STANDARD
+                || !(step > 0) || !Double.isFinite(step)) {
+            return unit::valueToString;
+        }
+        int scale = BigDecimal.valueOf(step).stripTrailingZeros().scale();
+        boolean scientific = useScientificNotation();
+        NumberFormat format;
+        if (scientific) {
+            format = new DecimalFormat("0.################E0");
+        } else {
+            format = NumberFormat.getNumberInstance(Locale.getDefault(Locale.Category.FORMAT));
+            format.setMaximumFractionDigits(Math.max(0, scale));
+            format.setMinimumFractionDigits(0);
+        }
+        return value -> {
+            if (!Double.isFinite(value)) return format.format(value);
+            BigDecimal rounded = BigDecimal.valueOf(value).setScale(scale, RoundingMode.HALF_UP);
+            return rounded.signum() == 0 ? "0" : format.format(rounded);
+        };
+    }
+
+    /**
+     * Supplies historical behavior when reading an axis written before
+     * selectable tick formats were introduced.
+     *
+     * @param input serialized axis
+     * @throws IOException            if reading fails
+     * @throws ClassNotFoundException if a referenced type is missing
+     */
+    @Serial
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        if (numberFormatMode == null) {
+            numberFormatMode = NumberFormatMode.STANDARD;
+            lowerExponent = DEFAULT_LOWER_EXPONENT;
+            upperExponent = DEFAULT_UPPER_EXPONENT;
         }
     }
 
@@ -660,18 +846,21 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
             Range range = getRange();
             double lower = range.getLowerBound();
             double upper = range.getUpperBound();
-            String lowerStr, upperStr;
-            NumberFormat formatter = getNumberFormatOverride();
-            if (formatter != null) {
-                lowerStr = formatter.format(lower);
-                upperStr = formatter.format(upper);
-            } else {
-                lowerStr = unit.valueToString(lower);
-                upperStr = unit.valueToString(upper);
+            DoubleFunction<String> format = tickFormatter(unit);
+            int width = Math.max(fm.stringWidth(format.apply(lower)),
+                    fm.stringWidth(format.apply(upper)));
+            // A label between two powers of ten can be wider than either endpoint.
+            if (numberFormatMode != NumberFormatMode.STANDARD && getNumberFormatOverride() == null) {
+                double size = unit.getSize();
+                double first = Math.ceil(lower / size) * size;
+                double count = Math.floor(upper / size) - Math.ceil(lower / size) + 1;
+                if (count > 0 && count <= MAXIMUM_TICK_COUNT) {
+                    for (int i = 0; i < (int) count; i++) {
+                        width = Math.max(width, fm.stringWidth(format.apply(first + i * size)));
+                    }
+                }
             }
-            double w1 = fm.stringWidth(lowerStr);
-            double w2 = fm.stringWidth(upperStr);
-            result += Math.max(w1, w2);
+            result += width;
         }
 
         return result;
@@ -713,7 +902,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
         TickUnit unit = getTickUnit();
         TickUnitSource tickUnitSource = getStandardTickUnits();
 
-        // we should start with the current tick unit if it gives a count in 
+        // we should start with the current tick unit if it gives a count in
         // the range 3 to 40 otherwise estimate one that will give a count <= 10
         double length = getRange().getLength();
         int count = (int) (length / unit.getSize());
@@ -730,10 +919,10 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
         double guess = (tickLabelWidth / unit1Width) * unit1.getSize();
 
         // due to limitations of double precision, when you zoom very far into
-        // a chart, eventually the visible axis range will get reported as 
-        // having length 0, and then 'guess' above will be infinite ... in that 
-        // case we'll just stick with the tick unit we have, it's better than 
-        // throwing an exception 
+        // a chart, eventually the visible axis range will get reported as
+        // having length 0, and then 'guess' above will be infinite ... in that
+        // case we'll just stick with the tick unit we have, it's better than
+        // throwing an exception
         // https://github.com/jfree/jfreechart/issues/64
         if (Double.isFinite(guess)) {
             unit2 = (NumberTickUnit) tickUnitSource.getCeilingTickUnit(guess);
@@ -833,6 +1022,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
         double lowestTickValue = calculateLowestVisibleTickValue();
 
         if (count <= ValueAxis.MAXIMUM_TICK_COUNT) {
+            DoubleFunction<String> format = tickFormatter(tu);
             int minorTickSpaces = getMinorTickCount();
             if (minorTickSpaces <= 0) {
                 minorTickSpaces = tu.getMinorTickCount();
@@ -848,13 +1038,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
             }
             for (int i = 0; i < count; i++) {
                 double currentTickValue = lowestTickValue + (i * size);
-                String tickLabel;
-                NumberFormat formatter = getNumberFormatOverride();
-                if (formatter != null) {
-                    tickLabel = formatter.format(currentTickValue);
-                } else {
-                    tickLabel = getTickUnit().valueToString(currentTickValue);
-                }
+                String tickLabel = format.apply(currentTickValue);
                 TextAnchor anchor, rotationAnchor;
                 double angle = 0.0;
                 if (isVerticalTickLabels()) {
@@ -923,6 +1107,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
         double lowestTickValue = calculateLowestVisibleTickValue();
 
         if (count <= ValueAxis.MAXIMUM_TICK_COUNT) {
+            DoubleFunction<String> format = tickFormatter(tu);
             int minorTickSpaces = getMinorTickCount();
             if (minorTickSpaces <= 0) {
                 minorTickSpaces = tu.getMinorTickCount();
@@ -939,13 +1124,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
 
             for (int i = 0; i < count; i++) {
                 double currentTickValue = lowestTickValue + (i * size);
-                String tickLabel;
-                NumberFormat formatter = getNumberFormatOverride();
-                if (formatter != null) {
-                    tickLabel = formatter.format(currentTickValue);
-                } else {
-                    tickLabel = getTickUnit().valueToString(currentTickValue);
-                }
+                String tickLabel = format.apply(currentTickValue);
 
                 TextAnchor anchor;
                 TextAnchor rotationAnchor;
@@ -1036,6 +1215,10 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
         if (!Objects.equals(this.numberFormatOverride, that.numberFormatOverride)) {
             return false;
         }
+        if (numberFormatMode != that.numberFormatMode || lowerExponent != that.lowerExponent
+                || upperExponent != that.upperExponent) {
+            return false;
+        }
         if (!this.rangeType.equals(that.rangeType)) {
             return false;
         }
@@ -1049,7 +1232,9 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      */
     @Override
     public int hashCode() {
-        return super.hashCode();
+        int hash = 31 * super.hashCode() + numberFormatMode.hashCode();
+        hash = 31 * hash + lowerExponent;
+        return 31 * hash + upperExponent;
     }
 
     /**
@@ -1062,6 +1247,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * Any change to the flag will trigger an {@link AxisChangeEvent}.
      *
      * @param flag the new value of the flag.
+     * @return this axis
      * @see #getAutoRangeIncludesZero()
      */
     public NumberAxis withAutoRangeIncludesZero(boolean flag) {
@@ -1074,6 +1260,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * registered listeners.
      *
      * @param label the new label ({@code null} permitted).
+     * @return this axis
      * @see #getLabel()
      * @see #setLabelFont(Font)
      * @see #setLabelPaint(Paint)
@@ -1091,6 +1278,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * {@link #setAutoTickUnitSelection(boolean)} method.
      *
      * @param source the source for standard tick units.
+     * @return this axis
      * @see #getStandardTickUnits()
      */
     public NumberAxis withStandardTickUnits(@Nullable TickUnitSource source) {
@@ -1105,6 +1293,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      *
      * @param lower the lower axis limit.
      * @param upper the upper axis limit.
+     * @return this axis
      */
     public NumberAxis withRange(double lower, double upper) {
         setRange(lower, upper);
@@ -1116,6 +1305,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * showing.
      *
      * @param flag the flag.
+     * @return this axis
      */
     public NumberAxis withMinorTickMarksVisible(boolean flag) {
         setMinorTickMarksVisible(flag);
@@ -1128,6 +1318,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * 2 means dividing the interval between two adjacent major ticks into two segments and inserting one minor tick.
      *
      * @param count the count.
+     * @return this axis
      */
     public NumberAxis withMinorTickCount(int count) {
         setMinorTickCount(count);
@@ -1138,6 +1329,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * Sets the inside length of the tick marks.
      *
      * @param length the new length.
+     * @return this axis
      */
     public NumberAxis withTickMarkInsideLength(float length) {
         setTickMarkInsideLength(length);
@@ -1148,6 +1340,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * Sets the outside length of the tick marks.
      *
      * @param length the new length.
+     * @return this axis
      */
     public NumberAxis withTickMarkOutsideLength(float length) {
         setTickMarkOutsideLength(length);
@@ -1160,6 +1353,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * The minimum display range of the axis values.
      *
      * @param size the size.
+     * @return this axis
      */
     public NumberAxis withAutoRangeMinimumSize(double size) {
         setAutoRangeMinimumSize(size);
@@ -1175,6 +1369,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * Axis margin represents the percentage blank space reserved at both ends of the axis data range.
      *
      * @param margin the margin percentage (for example, 0.05 is five percent).
+     * @return this axis
      */
     public NumberAxis withLowerMargin(double margin) {
         setLowerMargin(margin);
@@ -1191,6 +1386,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * This value extends the upper bound of the axis, creating blank space above the maximum data value.
      *
      * @param margin the margin percentage (a value between 0.0 and 1.0).
+     * @return this axis
      */
     public NumberAxis withUpperMargin(double margin) {
         setUpperMargin(margin);
@@ -1201,6 +1397,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * Sets  whether the axis is visible.
      *
      * @param flag the flag.
+     * @return this axis
      */
     public NumberAxis withVisible(boolean flag) {
         setVisible(flag);
@@ -1211,6 +1408,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * Sets the paint used to draw tick marks.
      *
      * @param paint the paint ({@code null} not permitted).
+     * @return this axis
      */
     public NumberAxis withTickMarkPaint(Paint paint) {
         setTickMarkPaint(paint);
@@ -1222,6 +1420,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * used to format the numbers on the axis.
      *
      * @param formatter the number formatter.
+     * @return this axis
      */
     public NumberAxis withNumberFormatOverride(@Nullable NumberFormat formatter) {
         setNumberFormatOverride(formatter);
@@ -1232,6 +1431,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * Sets the direction of values on the axis.
      *
      * @param flag the flag.
+     * @return this axis
      */
     public NumberAxis withInverted(boolean flag) {
         setInverted(flag);
@@ -1242,6 +1442,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * Sets the attributed label for the axis.
      *
      * @param label the label ({@code null} permitted).
+     * @return this axis
      */
     public NumberAxis withAttributedLabel(AttributedString label) {
         setAttributedLabel(label);
@@ -1264,9 +1465,9 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
     /**
      * Sets the flag that controls whether grid bands are drawn for this
      * axis and notifies registered listeners that the axis has been modified.
-     * <p>
      *
      * @param flag the new setting.
+     * @return this axis
      */
     public NumberAxis withGridBandsVisible(boolean flag) {
         if (this instanceof SymbolAxis symbolAxis) {
@@ -1280,6 +1481,7 @@ public class NumberAxis extends ValueAxis implements Cloneable, Serializable {
      * registered listeners.
      *
      * @param angle the angle (in radians).
+     * @return this axis
      * @see #getLabelAngle()
      */
     public NumberAxis withLabelAngle(double angle) {

@@ -6,7 +6,8 @@ import pdk.chart.data.xy.XYSeriesCollection;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * dataset for {@link PSMPlot}.
@@ -19,7 +20,6 @@ public class SpectrumDataset extends XYSeriesCollection<SeriesType> {
 
     private final Map<SeriesType, String[]> labelMap = new HashMap<>();
     private final XYSeriesCollection<SeriesType> mzErrorDataset = new XYSeriesCollection<>();
-
 
     public SpectrumDataset() {
         super();
@@ -63,13 +63,21 @@ public class SpectrumDataset extends XYSeriesCollection<SeriesType> {
      * @param y          intensity values.
      * @param labels     peak annotation labels.
      */
-    public void addSeries(SeriesType seriesType, double[] x, double[] y, double[] mzError, String[] labels) {
-        Objects.requireNonNull(seriesType);
-        Objects.requireNonNull(x);
-        Objects.requireNonNull(y);
+    public void addSeries(SeriesType seriesType,
+            double[] x,
+            double[] y,
+            double[] mzError,
+            String[] labels) {
+        requireNonNull(seriesType);
+        requireNonNull(x);
+        requireNonNull(y);
 
         if (x.length != y.length) {
             throw new IllegalArgumentException("x and y arrays must have same length");
+        }
+
+        if (labels != null && labels.length != x.length) {
+            throw new IllegalArgumentException("labels arrays must be null or have same length as x");
         }
 
         if (mzError != null) {
@@ -77,16 +85,12 @@ public class SpectrumDataset extends XYSeriesCollection<SeriesType> {
                 throw new IllegalArgumentException("x and mzError arrays must have same length");
             }
             XYSeries<SeriesType> series = new XYSeries<>(seriesType);
-            for (int i = 0; i < x.length; i++) {
-                series.add(x[i], mzError[i]);
-            }
+            series.add(x, mzError);
             mzErrorDataset.addSeries(series);
         }
 
         XYSeries<SeriesType> series = new XYSeries<>(seriesType);
-        for (int i = 0; i < x.length; i++) {
-            series.add(x[i], y[i]);
-        }
+        series.add(x, y);
         addSeries(series);
         labelMap.put(seriesType, labels);
     }

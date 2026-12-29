@@ -60,10 +60,6 @@ public class PolarChartPanel extends ChartPanel {
     public PolarChartPanel(Chart chart, boolean useBuffer) {
         super(chart, useBuffer);
         checkChart(chart);
-        setMinimumDrawWidth(200);
-        setMinimumDrawHeight(200);
-        setMaximumDrawWidth(2000);
-        setMaximumDrawHeight(2000);
     }
 
     /**
